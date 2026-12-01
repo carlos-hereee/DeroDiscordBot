@@ -1,4 +1,4 @@
-import { Client, Guild } from "discord.js";
+import type { Client, Guild } from "discord.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
 import { botLogStore } from "@db/stores/botLogStore.js";
 import { BOT_LOG_EVENTS } from "@base/constants/BOT_LOG_EVENTS.js";
@@ -7,6 +7,10 @@ import { BOT_LOG_EVENTS } from "@base/constants/BOT_LOG_EVENTS.js";
 // rok-commander pack directly, exactly as resolveCategoryName does.
 import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
 import { fetchOnboardingSnapshot } from "@features/community/onboardingChannels.js";
+import { getPluginCopy } from "@base/copy/getCopy.js";
+import { infoEmbed } from "@utils/embedBuilder.js";
+import { postInnerSanctumNotice } from "./innerSanctumNotice.js";
+import { setupCopy } from "./setupCopy.js";
 
 // ── Discord Onboarding compatibility (FUTURE_PLANS item 35) ─────────
 // When a guild has Discord Onboarding enabled (Community Server feature),
@@ -17,11 +21,14 @@ import { fetchOnboardingSnapshot } from "@features/community/onboardingChannels.
 // the introductions / announcements / leaderboard channels are
 // effectively dead for them.
 //
-// This helper checks the onboarding state and DMs the guild owner once
-// with instructions to add the homebase category to defaults. It is
-// idempotent via the ONBOARDING_HEADSUP_SENT log key, every restart
-// re-checks but only DMs the first time. If the owner ignores the DM,
-// silence is the correct outcome rather than nagging on every deploy.
+// This helper checks the onboarding state and posts one heads up in
+// 🔒inner-sanctum with instructions to add the hidden categories to
+// defaults (2026-11 item 369: it was an owner DM, and the owner's rule
+// keeps DMs for when no channel reaches them). It is once per server via
+// the ONBOARDING_HEADSUP_SENT log key, which innerSanctumNotice writes
+// only after Discord took the post: every restart re-checks, a server
+// whose inner-sanctum is missing is posted to once the repair sweep
+// restores it, and a server that already has the record gets nothing.
 //
 // Called from two places in main.ts:
 //   - guildCreate handler, after autoSetup succeeds (new installs)
@@ -30,11 +37,11 @@ import { fetchOnboardingSnapshot } from "@features/community/onboardingChannels.
 //
 // All failures are swallowed. Onboarding readability is operational
 // hygiene, not load-bearing for bot function, a guild without the
-// DM still has a perfectly working bot, just one its new members
+// notice still has a perfectly working bot, just one its new members
 // cannot find by accident.
-export async function checkOnboardingAndNotifyOwner(_client: Client, guild: Guild): Promise<void> {
+export async function checkOnboardingAndNotifyAdmins(_client: Client, guild: Guild): Promise<void> {
 	// Idempotency gate first. Skipping ahead of any Discord or DB calls
-	// when we already sent the DM keeps restart-cost minimal for the
+	// when the notice already posted keeps restart-cost minimal for the
 	// common case (most guilds, most boots).
 	const alreadySent = await botLogStore.has(guild.id, BOT_LOG_EVENTS.ONBOARDING_HEADSUP_SENT);
 	if (alreadySent) return;
@@ -104,59 +111,32 @@ export async function checkOnboardingAndNotifyOwner(_client: Client, guild: Guil
 	if (hidden.length === 0) return;
 
 	// Onboarding is enabled AND at least one managed category is not a default
-	// channel. New members are blind to that surface until they opt in. DM the
-	// owner with targeted instructions. We deliberately do NOT modify the
-	// onboarding config from the bot side; that would be invasive without
-	// explicit consent (and would require additional Discord permissions the bot
-	// does not currently request).
-	//
-	// Owner-focused framing. The DM helps the owner solve a discovery problem
-	// (new members not seeing what they post), so the copy avoids first-person
-	// bot references and stays direct.
+	// channel. New members are blind to that surface until they opt in. Tell the
+	// admins in 🔒inner-sanctum with targeted instructions. We deliberately do NOT
+	// modify the onboarding config from the bot side; that would be invasive
+	// without explicit consent (and would require additional Discord permissions
+	// the bot does not currently request).
 	//
 	// Names the categories that are ACTUALLY hidden rather than a hardcoded one,
-	// so an owner who already defaulted the homebase is not told to go and do the
+	// so an admin who already defaulted the homebase is not told to go and do the
 	// thing they have done. The names are read from the pack rather than retyped,
-	// which is what stops this DM from citing a category name that has since
+	// which is what stops this notice from citing a category name that has since
 	// changed (the 🎮 ARCADE GAMES rename would have broken a literal here).
-	const hiddenNames = hidden.map((category) => category.name);
-	const list = hiddenNames.length === 1 ? `the **${hiddenNames[0]}** category` : `these categories: **${hiddenNames.join("**, **")}**`;
+	const words = setupCopy.onboardingHeadsUp;
+	const embed = infoEmbed(words.title, words.description(hidden.map((category) => category.name)), getPluginCopy(stored).COLORS.ADMIN, stored);
+	const hiddenCategoryIds = hidden.map((category) => category.id);
+	const outcome = await postInnerSanctumNotice(guild, stored, {
+		embeds: [embed],
+		onceKey: BOT_LOG_EVENTS.ONBOARDING_HEADSUP_SENT,
+		// Which categories were hidden at the time, so an operator can tell a homebase only
+		// notice from an arcade only one without reading the post.
+		onceMetadata: { hiddenCategoryIds },
+	});
 
-	const dmBody = [
-		`Heads up about ${guild.name}.`,
-		``,
-		`Onboarding is enabled in this server. By default, new members will not see ${list} until they opt in through Channels & Roles.`,
-		``,
-		`To ensure members can see what the bot posts, go to **Server Settings → Onboarding → Default Channels** and add ${hiddenNames.length === 1 ? "it" : "them"} to the list.`,
-		``,
-		`One-time setup. No action needed if you prefer members to opt in on their own.`,
-	].join("\n");
-
-	let dmSent = false;
-	try {
-		const owner = await guild.fetchOwner();
-		await owner.send(dmBody);
-		dmSent = true;
-	} catch (error) {
-		// DM failures are expected for any owner who has blocked DMs
-		// from server members or who is otherwise unreachable. We still
-		// log the attempt below so we do not retry forever in that case.
-		console.warn(`[onboarding] could not DM owner of guild ${guild.id}`, error);
-	}
-
-	// Log the audit row unconditionally so subsequent boots see the
-	// idempotency key and skip the whole check. Metadata captures
-	// dmSent for operators investigating why a specific owner never
-	// got the heads-up.
-	try {
-		await botLogStore.log(guild.id, BOT_LOG_EVENTS.ONBOARDING_HEADSUP_SENT, {
-			dmSent,
-			// Which categories were hidden at the time, so an operator can tell a
-			// homebase-only warning from an arcade-only one without re-reading the DM.
-			hiddenCategoryIds: hidden.map((category) => category.id),
-			guildName: guild.name,
-		});
-	} catch (error) {
-		console.error(`[onboarding] failed to write headsup audit row for ${guild.id}`, error);
+	// The helper writes ONBOARDING_HEADSUP_SENT itself, only on a post Discord
+	// took, so a deferred or failed post is retried by a later call. This line is
+	// the operator's trace of the other outcomes; no server name is logged.
+	if (outcome !== "posted" && outcome !== "already-posted") {
+		console.warn(`[onboarding] guild ${guild.id} heads up ${outcome}; hidden categories ${hiddenCategoryIds.join(", ")}`);
 	}
 }

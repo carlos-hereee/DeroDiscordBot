@@ -274,14 +274,16 @@ export const generalEventsCopy: IPluginCopy = {
 		notYours: "This prompt belongs to the member who asked for it. Run the command yourself to get your own.",
 	},
 
+	// The install welcome DM's first embed, in plain streamer voice (mirrors rok-commander,
+	// 2026-11 item 369). Same `setupMention`.
 	arrival: {
 		title: "📺 The bot is here.",
-		description: (guildName: string, ownerId: string) =>
+		description: (guildName: string, ownerId: string, setupMention: string) =>
 			`Hey <@${ownerId}>,\n\n` +
-			`I have joined **${guildName}**.\n\n` +
-			"Before I can do anything useful, I need one thing from you:\n\n" +
-			"**Run `/setup` and pick an admin role.**\n\n" +
-			"Once that is done your admins get into 🏰 DERO HEADQUARTERS, where I walk you through the rest.",
+			`I have joined **${guildName}**. One command gets me ready there.\n\n` +
+			`Open 🔒admin in that server and press **Set up Dero**, or press ${setupMention} and run it there. ` +
+			"I will build 🏰 DERO HEADQUARTERS and walk you through the rest from there.\n\n" +
+			"Only you, the server's owner, can run it.",
 	},
 
 	// ── pairing claim code DM (FUTURE_PLANS item 63) ──
@@ -360,15 +362,10 @@ export const generalEventsCopy: IPluginCopy = {
 			meetingNotes: "📝meeting-notes",
 			todos: "✅todos",
 		},
-		// The setup invitation DM, in plain streamer voice (mirrors rok-commander,
-		// 2026-11 item 285 Phase 1). Same {{mention}} and {{server}} tokens.
-		invitationDm: {
-			title: "🏰 One step to set me up",
-			body:
-				"I have joined **{{server}}**. One command gets me ready there.\n\n" +
-				"Open 🔒admin in that server and press **Set up Dero**, or press {{mention}} and run it there. I will build 🏰 DERO HEADQUARTERS and walk you through the rest from there.\n\n" +
-				"Only you, the server's owner, can run it.",
-		},
+		// The auto leave DM, in plain streamer voice (mirrors rok-commander, 2026-11 item 369).
+		autoLeaveDm: (guildName: string, inviteLink: string) =>
+			`I could not create my channels in **${guildName}** because Discord did not let me create channels and categories, so I am leaving the server.\n\n` +
+			`If you want me back, re-invite me with this link, which asks for the Administrator permission I need:\n${inviteLink}`,
 	},
 
 	// ── todos, reminders and scheduled meetings (2026-11 item 388 Phase 2) ──

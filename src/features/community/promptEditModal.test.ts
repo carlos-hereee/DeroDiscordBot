@@ -77,7 +77,6 @@ function makeGuild() {
 		channels: { cache: channels },
 		fetchOnboarding: vi.fn(async () => ({ enabled: false, prompts: new Collection(), defaultChannels: new Collection() })),
 		editOnboarding: vi.fn(async (_options: unknown) => ({})),
-		fetchOwner: vi.fn(async () => ({ send: vi.fn(async () => undefined) })),
 	};
 }
 

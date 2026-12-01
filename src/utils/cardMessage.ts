@@ -5,14 +5,19 @@ import { DiscordAPIError, RESTJSONErrorCodes, type Client, type MessageCreateOpt
 //        keep one message showing the card (edit it, or post it again when it is gone), and
 //        post a one off line.
 // Who:   features/todos/todoActions.ts (todo cards), features/meetings/scheduledMeetings.ts
-//        (scheduled meeting cards) and features/reminders/dueReminders.ts (channel reminders).
+//        (scheduled meeting cards) and features/reminders/dueReminders.ts (channel reminders);
+//        features/setup/innerSanctumNotice.ts reads sendableChannel for its one off admin posts.
 // Does NOT: store the message id. The caller writes what syncCardMessage returns onto its row,
 //        because only the caller knows which row the card belongs to.
 
 /** A card's message content: embeds, buttons and the mention rules, valid to send or edit. */
 export type CardPayload = Pick<MessageCreateOptions, "embeds" | "components" | "allowedMentions" | "content">;
 
-async function sendableChannel(client: Client, channelId: string): Promise<SendableChannels | null> {
+/**
+ * The channel behind `channelId` when Dero can post in it, else null (gone, unreachable or not a
+ * text channel). Never throws. Also the base of features/setup/innerSanctumNotice.ts.
+ */
+export async function sendableChannel(client: Client, channelId: string): Promise<SendableChannels | null> {
 	const channel = await client.channels.fetch(channelId).catch(() => null);
 	return channel && channel.isSendable() ? channel : null;
 }

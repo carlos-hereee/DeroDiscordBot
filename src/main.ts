@@ -13,17 +13,14 @@ import { connectMongoose, disconnectMongoose } from "@db/db.js";
 import { registerActivityListeners } from "@features/activity-tracking/ActivityTracker.js";
 import { startApiServer } from "@api/server.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
-import { arrivalEmbed, pairingCodeEmbed } from "@utils/embedBuilder.js";
 import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
 import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
 import { GuildSetupManager } from "@features/setup/GuildSetupManager.js";
 import { registerChannelDeleteWatcher } from "@features/setup/ChannelDeleteWatcher.js";
-import { checkOnboardingAndNotifyOwner } from "@features/setup/OnboardingCheck.js";
-import { backfillSetupInvitations, sendSetupInvitation } from "@features/setup/setupInvitation.js";
+import { checkOnboardingAndNotifyAdmins } from "@features/setup/OnboardingCheck.js";
+import { greetOwnerOnJoin, sendInstallWelcome, sendReinvitePairingCode } from "@features/setup/installWelcome.js";
+import { leaveUnbuildableGuild } from "@features/setup/autoLeave.js";
 import { migrateArcadeChannelFields } from "@features/setup/migrateArcadeChannelFields.js";
-import { botLogStore } from "@db/stores/botLogStore.js";
-import { pendingPairingStore } from "@db/stores/pendingPairingStore.js";
-import { BOT_LOG_EVENTS } from "@base/constants/BOT_LOG_EVENTS.js";
 import { refreshAllSchedules } from "@features/schedule/ScheduleBoard.js";
 import { postFeatureAnnouncements } from "@features/announcements/postFeatureAnnouncement.js";
 import { registerOutageWatcher } from "@features/observability/outageWatcher.js";
@@ -330,59 +327,32 @@ process.on("uncaughtException", (err) => {
 			if (alreadyBuilt?.setupComplete) {
 				await GuildSetupManager.ensureHomebase(client, guild);
 				// Onboarding check on re-install too. A guild paired before this
-				// feature shipped may have Onboarding enabled and would not have
-				// been DM'd yet; the idempotency log gates duplicates.
-				await checkOnboardingAndNotifyOwner(client, guild);
-				// ── pairing code DM (FUTURE_PLANS item 63, Phase 1) ──
-				// On a re-invite the owner may be following the dashboard panel's
-				// instruction to claim this guild, so the pairing code is the ONLY
-				// DM here: INTRO_DM_SENT is already set from the original install,
-				// so no arrival DM fires. Self-contained try/catch because some
-				// owners block DMs and a failed pairing DM must not abort
-				// guildCreate. PAIRING_CODE_SENT is logged only after the DM
-				// actually leaves so the funnel counts delivered codes.
-				try {
-					const owner = await guild.fetchOwner();
-					const pairingCode = await pendingPairingStore.issue(guild.id, guild.ownerId);
-					await owner.send({ embeds: [pairingCodeEmbed(pairingCode)] });
-					await botLogStore.log(guild.id, BOT_LOG_EVENTS.PAIRING_CODE_SENT, { ownerId: guild.ownerId });
-				} catch (pairingError) {
-					console.warn(`[main] pairing code DM failed for guild ${guild.id}`, pairingError);
-				}
-				// The clickable /setup invitation (2026-11 item 285 Phase 1), after the
-				// pairing code. Once per guild ever, so a re-invite of a guild already
-				// invited sends nothing; never throws, so nothing here awaits it.
-				void sendSetupInvitation(guild, client);
+				// feature shipped may have Onboarding on and no heads up yet; the
+				// ONBOARDING_HEADSUP_SENT record gates duplicates.
+				await checkOnboardingAndNotifyAdmins(client, guild);
+				// ── the re-invite DM (FUTURE_PLANS item 63, 2026-11 item 369) ──
+				// The owner may be following the dashboard panel's instruction to
+				// claim this guild, so the pairing code alone is the one DM here:
+				// no welcome and no invitation. It never throws, so a blocked DM
+				// cannot abort guildCreate.
+				await sendReinvitePairingCode(guild);
 				return;
 			}
 
 			// ① + ③ first-time or partial install.
-			const owner = await guild.fetchOwner();
 			await GuildSetupManager.autoSetup(guild, { guildId: guild.id, ownerId: guild.ownerId });
-			await owner.send({ embeds: [arrivalEmbed(guild.name, owner.id)] });
-			await botLogStore.log(guild.id, BOT_LOG_EVENTS.INTRO_DM_SENT, { ownerId: guild.ownerId });
-			// ── pairing code DM (FUTURE_PLANS item 63, Phase 1) ──
-			// A second DM right after the arrival embed so a brand-new owner can
-			// claim this guild from the plugin dashboard with no slash command.
-			// Self-contained try/catch so a blocked-DM owner does not abort the
-			// rest of guildCreate, and PAIRING_CODE_SENT is logged only when the
-			// DM actually leaves so the funnel counts delivered codes.
-			try {
-				const pairingCode = await pendingPairingStore.issue(guild.id, guild.ownerId);
-				await owner.send({ embeds: [pairingCodeEmbed(pairingCode)] });
-				await botLogStore.log(guild.id, BOT_LOG_EVENTS.PAIRING_CODE_SENT, { ownerId: guild.ownerId });
-			} catch (pairingError) {
-				console.warn(`[main] pairing code DM failed for guild ${guild.id}`, pairingError);
-			}
-			// The clickable /setup invitation (2026-11 item 285 Phase 1), right after the
-			// pairing code. Fire and forget: it never throws and logs its own outcome.
-			void sendSetupInvitation(guild, client);
-			// Onboarding compat heads-up. Fires AFTER the arrival DM so the
-			// owner gets the welcome before the operational notice. The
+			// ── the one join DM (2026-11 item 369) ──
+			// The install welcome (welcome and pairing code as two embeds) when
+			// this server never had it, else the pairing code alone, so a server
+			// re-invited before it finished setup is not welcomed twice. It
+			// never throws, and a closed DM writes nothing and is never retried.
+			await greetOwnerOnJoin(guild, client);
+			// Onboarding compat heads-up in 🔒inner-sanctum. Fires AFTER the
+			// welcome so the owner gets it before the operational notice. The
 			// helper bails silently when Onboarding is off or our category
 			// is already in the default channel list, which is the common
 			// case for non-community-enabled guilds.
-			await checkOnboardingAndNotifyOwner(client, guild);
+			await checkOnboardingAndNotifyAdmins(client, guild);
 		} catch (error) {
 			// Do NOT leave the guild on autoSetup failure. The bot stays in the
 			// guild so ensureHomebase can self-heal on the next boot via the
@@ -785,15 +755,11 @@ process.on("uncaughtException", (err) => {
 				const result = await GuildSetupManager.ensureHomebase(client, guild);
 
 				if (result.action === "built") {
-					// first time build for this guild. preserve the original
-					// arrival DM behavior, guarded by the existing bot log so
-					// we never spam an owner we've already greeted.
-					const alreadyIntroduced = await botLogStore.has(guild.id, BOT_LOG_EVENTS.INTRO_DM_SENT);
-					if (!alreadyIntroduced) {
-						const owner = await guild.fetchOwner();
-						await owner.send({ embeds: [arrivalEmbed(guild.name, owner.id)] });
-						await botLogStore.log(guild.id, BOT_LOG_EVENTS.INTRO_DM_SENT, { ownerId: guild.ownerId });
-					}
+					// first time build for this guild: the same install welcome
+					// the GuildCreate handler sends, through the same function,
+					// which reads INTRO_DM_SENT so an owner already greeted is
+					// never DMed again.
+					await sendInstallWelcome(guild, client);
 				}
 				// "rebuilt", "repaired", and "skipped" paths are handled
 				// entirely inside ensureHomebase (which posts the castle /
@@ -808,7 +774,7 @@ process.on("uncaughtException", (err) => {
 				// non-fatal, the bot still runs, just without the
 				// proactive heads-up for that one guild.
 				try {
-					await checkOnboardingAndNotifyOwner(client, guild);
+					await checkOnboardingAndNotifyAdmins(client, guild);
 				} catch (onboardingError) {
 					console.warn(`[main] onboarding compat check failed for guild ${guild.id}`, onboardingError);
 				}
@@ -864,40 +830,12 @@ process.on("uncaughtException", (err) => {
 				// from non-friends and the leave should still proceed.
 				const errCode = (error as { code?: number } | undefined)?.code;
 				if (errCode === 50013) {
-					try {
-						const owner = await guild.fetchOwner().catch(() => null);
-						if (owner) {
-							await owner
-								.send({
-									content:
-										`Hi! I tried to set up shop in **${guild.name}** but Discord blocked me from creating my channels (Missing Permissions). ` +
-										`I've left the server to keep things tidy. If you want me back, re-invite me with the Administrator scope and I'll set up cleanly. ` +
-										`Questions: silent6804 on Discord.`,
-								})
-								.catch(() => null);
-						}
-					} catch {
-						// owner DM failure is non-fatal; leave still proceeds
-					}
-					try {
-						await guild.leave();
-						console.warn(
-							`[auto-leave] left guild ${guild.id} (${guild.name}) due to 50013 Missing Permissions during autoSetup. Re-invite with Administrator scope to recover.`
-						);
-					} catch (leaveError) {
-						console.error(`[auto-leave] failed to leave guild ${guild.id}`, leaveError);
-					}
+					// One DM through the shared auto leave path, then the leave,
+					// which happens whether or not the DM landed.
+					await leaveUnbuildableGuild(guild);
 				}
 			}
 		}
-
-		// ── setup invitation backfill (2026-11 item 285 Phase 1) ──
-		// Invites the owner of every guild still missing SETUP_INVITATION_SENT: guilds
-		// joined while Dero was offline, and on the first boot after this ships, every
-		// guild (risk R8). After the homebase sweep so a guild built this boot has its
-		// row and pack. Fire and forget, paced inside, so the boards below never wait on
-		// a sweep of DMs; removing this one call disables the backfill.
-		void backfillSetupInvitations(client);
 
 		// ── startup rehydration of the schedule board ──
 		// What: refresh every guild's pinned schedule message so it reflects

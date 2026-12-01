@@ -442,7 +442,6 @@ function onboardingGuild(options: { memberRolePosition?: number; extraRoles?: Ar
 		channels: { cache: channels },
 		fetchOnboarding: vi.fn(async () => options.live ?? { enabled: false, prompts: new Collection(), defaultChannels: new Collection() }),
 		editOnboarding: vi.fn(async () => ({})),
-		fetchOwner: vi.fn(async () => ({ send: vi.fn(async () => undefined) })),
 	};
 }
 

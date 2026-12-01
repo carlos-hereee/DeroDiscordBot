@@ -19,7 +19,8 @@ import { BOT_LOG_EVENTS } from "@base/constants/BOT_LOG_EVENTS.js";
 // one Edit button per question, the already configured path that shows the
 // server's own questions instead of overwriting them, Confirm's one
 // guild.editOnboarding call with the full payload, the checks Confirm runs again,
-// a 50013 and a 400 keeping the draft for a retry, Cancel, and the owner DM.
+// a 50013 and a 400 keeping the draft for a retry, Cancel, and the 🔒inner-sanctum
+// notice that follows every successful write (2026-11 item 369: it was an owner DM).
 
 const mocks = vi.hoisted(() => ({
 	findByGuildId: vi.fn(),
@@ -42,7 +43,8 @@ const EVERYONE = "everyone-role";
 const MEMBER_ROLE = "role-member";
 const copy = communityCopy.onboarding;
 
-const storedRow = { adminRoleId: "role-admin", memberRoleId: MEMBER_ROLE, introChannelId: "intro" };
+const SANCTUM = "sanctum";
+const storedRow = { adminRoleId: "role-admin", memberRoleId: MEMBER_ROLE, introChannelId: "intro", adminChannelId: SANCTUM };
 
 // Every test gets its own guild id: drafts wait in a module level map keyed by guild
 // and user, so a shared id would let one test's leftover draft reach the next.
@@ -84,7 +86,12 @@ function makeGuild(options: IGuildOptions = {}) {
 	const channelIds = ["intro", ...Array.from({ length: (options.sendableChannels ?? 6) - 1 }, (_, index) => `open-${index}`)];
 	const channels = new Map<string, ReturnType<typeof fakeChannel>>(channelIds.map((id) => [id, fakeChannel(id, id, ChannelType.GuildText, true, true)]));
 	for (const extra of options.extraChannels ?? []) channels.set(extra.id, fakeChannel(extra.id, extra.name, extra.type, extra.viewable, false));
-	const owner = { send: vi.fn(async () => undefined) };
+	// 🔒inner-sanctum as the client resolves it, and a user fetch that would only run for a DM.
+	const sanctum = { id: SANCTUM, isSendable: () => true, send: vi.fn(async (_notice: unknown) => ({ id: "posted" })) };
+	const client = {
+		channels: { fetch: vi.fn(async (id: string) => (id === SANCTUM ? sanctum : null)) },
+		users: { fetch: vi.fn(async () => ({ send: vi.fn(async () => undefined) })) },
+	};
 	return {
 		id: `g${guildCounter}`,
 		ownerId: OWNER,
@@ -98,8 +105,8 @@ function makeGuild(options: IGuildOptions = {}) {
 		channels: { cache: channels },
 		fetchOnboarding: vi.fn(async () => options.live ?? emptyOnboarding()),
 		editOnboarding: vi.fn(async () => ({})),
-		fetchOwner: vi.fn(async () => owner),
-		owner,
+		client,
+		sanctum,
 	};
 }
 
@@ -307,7 +314,7 @@ describe("pressing Configure Onboarding", () => {
 });
 
 describe("Confirm", () => {
-	it("calls editOnboarding once with the full payload, replaces the review with the result, and DMs the owner", async () => {
+	it("calls editOnboarding once with the full payload, replaces the review with the result, and posts the notice in inner-sanctum", async () => {
 		const guild = makeGuild();
 		await openReview(guild);
 		const confirm = await confirmAndSubmit(guild);
@@ -355,16 +362,18 @@ describe("Confirm", () => {
 		expect(result.components).toEqual([]);
 
 		await vi.waitFor(() => expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)).toHaveLength(1));
-		expect(guild.owner.send).toHaveBeenCalledWith({
-			content:
-				"Onboarding configured. Members who already completed Onboarding stay in; if any of them need to retake, point them to Channels & Roles → Retake Onboarding.",
-			allowedMentions: { parse: [] },
-		});
+		expect(guild.client.channels.fetch).toHaveBeenCalledWith(SANCTUM);
+		expect(guild.sanctum.send).toHaveBeenCalledOnce();
+		const notice = guild.sanctum.send.mock.calls[0]![0] as { embeds: Array<{ data: { title?: string; description?: string } }>; allowedMentions?: unknown };
+		expect(notice.embeds[0]!.data.title).toBe(copy.sanctumNotice.title);
+		expect(notice.embeds[0]!.data.description).toBe(copy.sanctumNotice.description);
+		expect(notice.allowedMentions).toEqual({ parse: [] });
+		expect(guild.client.users.fetch).not.toHaveBeenCalled();
 		expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)[0]).toEqual({
 			actorId: OWNER,
 			outcome: "configured",
 			discordCode: null,
-			ownerDm: "sent",
+			sanctumPost: "posted",
 			memberRoleId: MEMBER_ROLE,
 			promptCount: 3,
 			optionCount: 10,
@@ -409,7 +418,7 @@ describe("Confirm", () => {
 		expect(refusalText(refused)).toContain("Please move me above Member.");
 	});
 
-	it("on a 50013 shows a plain line under the review, audits it, DMs nobody, and keeps the draft for a retry", async () => {
+	it("on a 50013 shows a plain line under the review, audits it, posts no notice, and keeps the draft for a retry", async () => {
 		const guild = makeGuild();
 		guild.editOnboarding.mockRejectedValueOnce(new DiscordAPIError({ code: 50013, message: "Missing Permissions" }, 50013, 403, "PUT", "url", {}));
 		await openReview(guild);
@@ -419,8 +428,9 @@ describe("Confirm", () => {
 		expect(reply.embeds!.map((embed) => embed.data.title)).toEqual([copy.review.title, rokCommanderCopy.error.title]);
 		expect(reply.embeds![1]!.data.description).toBe(copy.failures.missingPermission);
 		expect(customIdsOf(reply)).toContain(COMMUNITY_CUSTOM_IDS.confirmOnboarding);
-		expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)).toEqual([expect.objectContaining({ outcome: "refused-permissions", discordCode: 50013, ownerDm: null })]);
-		expect(guild.fetchOwner).not.toHaveBeenCalled();
+		expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)).toEqual([expect.objectContaining({ outcome: "refused-permissions", discordCode: 50013, sanctumPost: null })]);
+		expect(guild.sanctum.send).not.toHaveBeenCalled();
+		expect(guild.client.users.fetch).not.toHaveBeenCalled();
 
 		await confirmAndSubmit(guild);
 		expect(guild.editOnboarding).toHaveBeenCalledTimes(2);
@@ -438,14 +448,49 @@ describe("Confirm", () => {
 		expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)[0]).toMatchObject({ outcome: "refused-discord", discordCode: 50035 });
 	});
 
-	it("still answers the owner when the DM fails, and audits the failed DM", async () => {
+	it("still answers the presser when inner-sanctum refuses the post, and audits it as failed", async () => {
 		const guild = makeGuild();
-		guild.owner.send.mockRejectedValueOnce(new Error("Cannot send messages to this user"));
+		guild.sanctum.send.mockRejectedValueOnce(new Error("Missing Access"));
 		await openReview(guild);
 		const confirm = await confirmAndSubmit(guild);
 
 		expect(sent(confirm.editReply).embeds![0]!.data.title).toBe(copy.success.title);
-		await vi.waitFor(() => expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)[0]).toMatchObject({ outcome: "configured", ownerDm: "failed" }));
+		await vi.waitFor(() => expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)[0]).toMatchObject({ outcome: "configured", sanctumPost: "failed" }));
+		expect(guild.client.users.fetch).not.toHaveBeenCalled();
+	});
+
+	it("audits the notice as deferred when the stored row has no inner-sanctum yet, and sends no DM", async () => {
+		mocks.findByGuildId.mockResolvedValue({ ...storedRow, adminChannelId: null });
+		const guild = makeGuild();
+		await openReview(guild);
+		const confirm = await confirmAndSubmit(guild);
+
+		expect(sent(confirm.editReply).embeds![0]!.data.title).toBe(copy.success.title);
+		await vi.waitFor(() => expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)[0]).toMatchObject({ outcome: "configured", sanctumPost: "deferred" }));
+		expect(guild.sanctum.send).not.toHaveBeenCalled();
+		expect(guild.client.users.fetch).not.toHaveBeenCalled();
+	});
+
+	it("audits the notice as deferred when the inner-sanctum channel is gone", async () => {
+		const guild = makeGuild();
+		guild.client.channels.fetch.mockResolvedValue(null);
+		await openReview(guild);
+		await confirmAndSubmit(guild);
+
+		await vi.waitFor(() => expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)[0]).toMatchObject({ outcome: "configured", sanctumPost: "deferred" }));
+	});
+
+	it("posts the notice again on every successful write, with no once per server record", async () => {
+		const guild = makeGuild();
+		await openReview(guild);
+		await confirmAndSubmit(guild);
+		await vi.waitFor(() => expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)).toHaveLength(1));
+		await openReview(guild);
+		await confirmAndSubmit(guild);
+
+		await vi.waitFor(() => expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT)).toHaveLength(2));
+		expect(guild.sanctum.send).toHaveBeenCalledTimes(2);
+		expect(auditRows(BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT).map((row) => row.sanctumPost)).toEqual(["posted", "posted"]);
 	});
 
 	it("answers expired once the draft's ten minutes are up", async () => {

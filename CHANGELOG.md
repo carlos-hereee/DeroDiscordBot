@@ -14,6 +14,8 @@ This file starts at v1.4.0. Earlier releases predate the changelog convention; t
 
 ### Next (not yet released)
 
+* **Dero is quieter in a server owner's DMs** (2026-11 item 369). Adding Dero to a server sends one welcome message, with the setup command and the pairing code together, instead of three. A re-invite sends the pairing code alone, and a restart never sends a DM. The Onboarding reminder and the Onboarding configured notice now post in 🔒inner-sanctum, where the server's admins see them. Dero still messages the owner directly when it has to leave a server, now with the invite link to bring it back.
+
 ### 2.1.0 (planned for the 2027-01-04 release)
 
 * **Meetings record only members whose yes stands at that moment** (2026-11 item 420). No thanks ends an earlier yes and removes words from meetings not yet summarized, nobody is heard before a notice naming them is posted, and a summary leaves out anyone who withdrew.

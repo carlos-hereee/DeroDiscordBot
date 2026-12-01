@@ -112,7 +112,6 @@ function makeGuild(extra: IChannelSpec[] = [], options: { manageChannels?: boole
 	const specs: IChannelSpec[] = [{ id: "intro", send: true }, { id: "chat-1", send: true }, { id: "chat-2", send: true }, ...extra];
 	const cache = new Map<string, FakeChannel>(specs.map((spec) => [spec.id, fakeChannel(spec)]));
 	let created = 0;
-	const owner = { send: vi.fn(async () => undefined) };
 	return {
 		id: `gap-g${guildCounter}`,
 		ownerId: OWNER,
@@ -135,7 +134,6 @@ function makeGuild(extra: IChannelSpec[] = [], options: { manageChannels?: boole
 		},
 		fetchOnboarding: vi.fn(async () => ({ enabled: false, prompts: new Collection(), defaultChannels: new Collection() })),
 		editOnboarding: vi.fn(async () => ({})),
-		fetchOwner: vi.fn(async () => owner),
 	};
 }
 

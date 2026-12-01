@@ -26,6 +26,8 @@ import { fetchOnboardingSnapshot } from "./onboardingChannels.js";
 import { openChannelGapModal } from "./onboardingChannelGap.js";
 import { adminLog } from "@features/setup/adminLog.js";
 import { setupCopy } from "@features/setup/setupCopy.js";
+import { postInnerSanctumNotice, type InnerSanctumNoticeOutcome } from "@features/setup/innerSanctumNotice.js";
+import { guildConfigStore } from "@db/stores/guildConfigStore.js";
 
 // ── configureOnboarding ──────────────────────────────────────────────
 // What:  the Configure Onboarding flow behind the admin guide's button (2026-10 item
@@ -83,8 +85,6 @@ export interface IOnboardingReviewFocus {
 	prompt?: number | null;
 	option?: number | null;
 }
-
-type OwnerDmOutcome = "sent" | "failed";
 
 // ── pending drafts ───────────────────────────────────────────────────
 // Keyed guildId:userId, so two admins configuring at once never confirm each
@@ -290,7 +290,7 @@ export async function handleWriteOnboarding(interaction: ButtonInteraction | Mod
 	}
 	adminLog.emitFor(interaction, guild.id, "config.change", { subject: setupCopy.adminLog.subjects.onboarding, detail: setupCopy.adminLog.updated });
 
-	void notifyOwnerThenAudit(guild, interaction.user.id, draft);
+	void postNoticeThenAudit(guild, interaction.user.id, draft);
 	// Channels only: a category among the defaults is no channel (2026-10 item 263 R3-20).
 	const summary = { promptCount: draft.prompts.length, defaultChannelCount: reviewedDefaults(draft).channelIds.length, memberRoleId: draft.memberRoleId };
 	await interaction.editReply({
@@ -317,22 +317,24 @@ async function writeOnboarding(guild: Guild, draft: PendingOnboardingDraft): Pro
 	}
 }
 
-// ⑥ After a successful write only. The DM goes first so the one audit row can say
-// whether it went out; neither ever reaches the owner's reply, which has already
-// been decided by the write.
-async function notifyOwnerThenAudit(guild: Guild, actorId: string, draft: PendingOnboardingDraft): Promise<void> {
-	let ownerDm: OwnerDmOutcome = "sent";
+// ⑥ After a successful write only. The 🔒inner-sanctum notice goes first so the one
+// audit row can say whether it posted; neither ever reaches the presser's reply,
+// which has already been decided by the write. No onceKey: every write posts.
+async function postNoticeThenAudit(guild: Guild, actorId: string, draft: PendingOnboardingDraft): Promise<void> {
+	let sanctumPost: InnerSanctumNoticeOutcome = "failed";
 	try {
-		const owner = await guild.fetchOwner();
-		await owner.send({ content: communityCopy.onboarding.ownerDm, allowedMentions: { parse: [] } });
+		// The row is read here rather than widening IConfigureOnboardingConfig, which
+		// carries only what the review needs; the notice needs adminChannelId alone.
+		const stored = await guildConfigStore.findByGuildId(guild.id);
+		const words = communityCopy.onboarding.sanctumNotice;
+		const embed = infoEmbed(words.title, words.description, getPluginCopy(stored).COLORS.ADMIN, stored);
+		sanctumPost = await postInnerSanctumNotice(guild, stored, { embeds: [embed] });
 	}
 	catch (error) {
-		// An owner who blocks DMs from server members is normal; the reply in
-		// #admin-commands already said what the DM says.
-		ownerDm = "failed";
-		console.warn(`[configure-onboarding] guild ${guild.id} owner DM failed`, error);
+		// Only the row read can throw here; the post itself never does.
+		console.warn(`[configure-onboarding] guild ${guild.id} inner-sanctum notice skipped`, error);
 	}
-	auditWrite(guild.id, actorId, draft, "configured", null, ownerDm);
+	auditWrite(guild.id, actorId, draft, "configured", null, sanctumPost);
 }
 
 // ── Cancel ───────────────────────────────────────────────────────────
@@ -401,13 +403,13 @@ function auditWrite(
 	draft: PendingOnboardingDraft,
 	outcome: "configured" | IWriteRefusal["outcome"],
 	discordCode: number | string | null,
-	ownerDm: OwnerDmOutcome | null
+	sanctumPost: InnerSanctumNoticeOutcome | null
 ): void {
 	audit(guildId, BOT_LOG_EVENTS.ONBOARDING_CONFIGURED_BY_BOT, {
 		actorId,
 		outcome,
 		discordCode,
-		ownerDm,
+		sanctumPost,
 		memberRoleId: draft.memberRoleId,
 		promptCount: draft.prompts.length,
 		optionCount: draft.prompts.reduce((count, prompt) => count + prompt.options.length, 0),

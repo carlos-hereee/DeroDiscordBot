@@ -351,23 +351,24 @@ export const rokCommanderCopy = {
 		notYours: "This prompt belongs to the member who asked for it. Run the command yourself to get your own.",
 	},
 
+	// ── the install welcome DM (2026-11 item 369) ──
+	// Embed 1 of the ONE DM a server owner gets on first install (features/setup/installWelcome.ts),
+	// with the pairing code as embed 2. `setupMention` is Discord's clickable </setup:id> chip, or
+	// a plain `/setup` when the command id cannot be resolved. It promises only what Set up Dero
+	// and /setup both do (raise Headquarters and walk the owner through the rest).
 	arrival: {
 		title: "🔱 I Have Arrived.",
-		description: (guildName: string, ownerId: string) =>
+		description: (guildName: string, ownerId: string, setupMention: string) =>
 			`Greetings, <@${ownerId}>.\n\n` +
-			`I have descended upon **${guildName}**.\n\n` +
-			"Before I can establish my presence, " +
-			"I require one thing from you:\n\n" +
-			"**Run `/setup` in your server and " +
-			"designate an admin role.**\n\n" +
-			"Once done, 🏰 **DERO HEADQUARTERS** opens " +
-			"to your admins and my throne is established.\n\n" +
-			"*Do not keep me waiting.*",
+			`I have descended upon **${guildName}**, and one command stands between us and a proper headquarters.\n\n` +
+			`Open 🔒inner-sanctum in that server and press **Set up Dero**, or press ${setupMention} and run it there. ` +
+			"I shall raise 🏰 DERO HEADQUARTERS and walk you through the rest from there.\n\n" +
+			"*Only you, the realm's owner, may wield it. Do not keep me waiting.*",
 	},
 
 	// ── pairing claim code DM (FUTURE_PLANS item 63) ──
-	// Second DM after arrival on a fresh install, and the only DM on a
-	// re-invite. Gives the owner a one-time code to claim this guild from the
+	// Embed 2 of the install welcome DM, and the only DM on a re-invite.
+	// Gives the owner a one-time code to claim this guild from the
 	// plugin dashboard with no slash command. Copy names the code, the 15
 	// minute expiry, where to paste it, and that /dero plan issues a fresh
 	// code (2026-10 item 262 Phase 4), since the DM is sent only on a join.
@@ -483,20 +484,13 @@ export const rokCommanderCopy = {
 			meetingNotes: "📝meeting-notes",
 			todos: "✅todos",
 		},
-		// ── the setup invitation DM (2026-11 item 285 Phase 1) ──
-		// Sent to the owner on GuildCreate and by the boot backfill, after the pairing
-		// code DM. setupInvitation.ts swaps {{mention}} for the clickable /setup chip
-		// (or a plain `/setup` when the command id cannot be resolved) and {{server}}
-		// for the guild's name, since an owner of several servers needs to know which.
-		// The body promises only what /setup does both before and after this plan's
-		// Phase 2 (it builds Headquarters either way), so it never needs a rewrite.
-		invitationDm: {
-			title: "🏰 Your Throne Awaits",
-			body:
-				"I have taken my place in **{{server}}**, and one command stands between us and a proper headquarters.\n\n" +
-				"Open 🔒inner-sanctum in that server and press **Set up Dero**, or press {{mention}} and run it there. I shall raise 🏰 DERO HEADQUARTERS and walk you through the rest from there.\n\n" +
-				"*Only you, the realm's owner, may wield it.*",
-		},
+		// ── the auto leave DM (2026-11 item 369) ──
+		// The one DM both auto leave paths send (features/setup/autoLeave.ts) before Dero leaves
+		// a server it could not build in. `inviteLink` is utils/config.ts botInviteLink. No
+		// personal contact line: a public claim never depends on one person (rule 23).
+		autoLeaveDm: (guildName: string, inviteLink: string) =>
+			`I could not raise my channels in **${guildName}**: Discord refused me the permission to create channels and categories, so I take my leave of the realm.\n\n` +
+			`Should you want me back, re-invite me with this link, which asks for the Administrator permission I need:\n${inviteLink}`,
 	},
 
 	// ── todos, reminders and scheduled meetings (2026-11 item 388 Phase 2) ──

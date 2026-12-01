@@ -424,16 +424,20 @@ export function infoEmbed(title: string, description: string, color: ColorResolv
 	return base(guildConfig).setTitle(title).setDescription(description).setColor(color);
 }
 
-export function arrivalEmbed(guildName: string, ownerId: string, guildConfig?: ICopyConfig | null): EmbedBuilder {
+/**
+ * Embed 1 of the install welcome DM (features/setup/installWelcome.ts). `setupMention` is the
+ * clickable </setup:id> chip, or a plain `/setup` when the command id cannot be resolved.
+ */
+export function arrivalEmbed(guildName: string, ownerId: string, setupMention: string, guildConfig?: ICopyConfig | null): EmbedBuilder {
 	const copy = getPluginCopy(guildConfig);
 	const c = copy.arrival;
-	return base(guildConfig).setTitle(c.title).setDescription(c.description(guildName, ownerId)).setColor(copy.COLORS.ARRIVAL);
+	return base(guildConfig).setTitle(c.title).setDescription(c.description(guildName, ownerId, setupMention)).setColor(copy.COLORS.ARRIVAL);
 }
 
 // ── pairing code DM embed (FUTURE_PLANS item 63) ──
-// Fires on guildCreate, before the guild has selected a plugin pack, so the
-// rok-commander default (via getPluginCopy with no config) is the de facto
-// voice exactly as it is for the arrival embed. Reuses the ARRIVAL color so
+// Embed 2 of the install welcome DM and the whole re-invite DM. Both pass the
+// stored row when one exists, so the code speaks in the guild's pack voice,
+// and the rok-commander default when a first GuildCreate has no row yet. Reuses the ARRIVAL color so
 // the claim code reads as part of the same welcome moment.
 export function pairingCodeEmbed(code: string, guildConfig?: ICopyConfig | null): EmbedBuilder {
 	const copy = getPluginCopy(guildConfig);

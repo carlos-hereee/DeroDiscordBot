@@ -410,10 +410,13 @@ export const communityCopy = {
 		},
 		cancelled: "Cancelled.",
 
-		// The DM to the server owner after a successful write. editOnboarding does not
-		// reset anyone who already finished Onboarding, so the owner is told how a
-		// member sees the new questions.
-		ownerDm: "Onboarding configured. Members who already completed Onboarding stay in; if any of them need to retake, point them to Channels & Roles → Retake Onboarding.",
+		// The 🔒inner-sanctum notice after every successful write (2026-11 item 369: it was
+		// an owner DM). editOnboarding does not reset anyone who already finished
+		// Onboarding, so every admin is told how a member sees the new questions.
+		sanctumNotice: {
+			title: "🧭 Onboarding configured",
+			description: "Members who already completed Onboarding stay in; if any of them need to retake, point them to Channels & Roles → Retake Onboarding.",
+		},
 
 		// The reason Discord's audit log shows beside the Onboarding change.
 		auditReason: "Configured by Dero via Configure Onboarding",

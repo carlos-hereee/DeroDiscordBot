@@ -13,14 +13,15 @@ import { Collection, DiscordAPIError, RESTJSONErrorCodes, type Client, type Guil
 // dero-setup-flow-redo-master-plan-2026-11-02.md.
 //
 // Coverage, row by row:
-//   R1  owner DMs closed             driven: a closed DM is logged, never thrown, key unset
+//   R1  owner DMs closed             driven: a closed welcome DM is never thrown, key unset
 //   R2  chip renders as plain text   driven: no command id sends the typed /setup text
 //   R3  HQ-only branch leaks         driven: only a row with no notice board id reads HQ-only
 //   R4  racing first on demand call  guarded: onDemandChannel.test.ts "concurrent calls"
 //   R5  tutorial without a category  guarded: onDemandChannel.test.ts first call builds both
 //   R6  Dismantle loses adopted      driven: turnArcadeOff through the real teardown
 //   R7  OnboardingCheck regression   guarded: OnboardingCheck.test.ts, both guilds
-//   R8  backfill DMs every owner     driven: one send per guild, spaced, one failure no stop
+//   R8  backfill DMs every owner     driven: main.ts calls no backfill, and DMs an owner only
+//                                    through installWelcome and autoLeave (2026-11 item 369)
 //   R9  em dash in new copy          driven: both packs, setupCopy and the new sources
 //   R10 consumer reads a null id     driven: every on demand field has a card, and no
 //                                    consumer builds one (2026-11 item 289)
@@ -28,18 +29,25 @@ import { Collection, DiscordAPIError, RESTJSONErrorCodes, type Client, type Guil
 //                                    the stub itself is retired (2026-11 item 285 debug pass)
 // Owner manual (no seam a test can reach): the live DM and chip render in Discord, the
 // soak on two test guilds and the restart that sends no second DM; all in the runbook.
+// The invitation DM these rows were written for became the install welcome (2026-11 item
+// 369), so R1 and R2 drive sendInstallWelcome with the same intent.
 
 const mocks = vi.hoisted(() => ({
 	findByGuildId: vi.fn(),
 	update: vi.fn(),
 	has: vi.fn(),
 	log: vi.fn(),
+	issue: vi.fn(),
 }));
 
 vi.mock("@db/stores/guildConfigStore.js", () => ({ guildConfigStore: { findByGuildId: mocks.findByGuildId, update: mocks.update } }));
 vi.mock("@db/stores/botLogStore.js", () => ({ botLogStore: { has: mocks.has, log: mocks.log } }));
+// Partial: GuildSetupManager's import graph reads the store's PAIRING_CODE_TTL_MS at load.
+vi.mock("@db/stores/pendingPairingStore.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@db/stores/pendingPairingStore.js")>()),
+	pendingPairingStore: { issue: mocks.issue },
+}));
 
-import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
 import { BOT_LOG_EVENTS } from "@base/constants/BOT_LOG_EVENTS.js";
 import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
 import { generalEventsCopy } from "@base/copy/packs/general-events.pack.js";
@@ -48,7 +56,7 @@ import { isOnDemandField } from "./onDemandChannel.js";
 import { TUTORIAL_CHANNELS } from "./tutorialCards.js";
 import { turnArcadeOff } from "./arcadeSwitch.js";
 import { setupCopy } from "./setupCopy.js";
-import { _resetSetupCommandIdCache, backfillSetupInvitations, sendSetupInvitation } from "./setupInvitation.js";
+import { _resetSetupCommandIdCache, sendInstallWelcome } from "./installWelcome.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "..", "..");
@@ -64,13 +72,15 @@ function commandManager(list: Array<{ id: string; name: string }>) {
 	return { cache: collection, fetch: vi.fn(async () => collection) };
 }
 
-function makeClient(commands = commandManager([{ id: SETUP_ID, name: "setup" }]), guilds: Guild[] = []): Client {
-	return { application: { commands }, guilds: { cache: new Collection(guilds.map((guild) => [guild.id, guild])) } } as unknown as Client;
+function makeClient(commands = commandManager([{ id: SETUP_ID, name: "setup" }])): Client {
+	return { application: { commands } } as unknown as Client;
 }
 
+// The owner DM goes through guild.client.users.fetch (utils/directMessage.ts), never fetchOwner.
 function makeGuild(id: string, send: (payload: unknown) => Promise<unknown> = async () => undefined): { guild: Guild; send: ReturnType<typeof vi.fn> } {
 	const sendMock = vi.fn(send);
-	const guild = { id, name: "Test Realm", ownerId: `owner-${id}`, commands: commandManager([]), fetchOwner: vi.fn(async () => ({ send: sendMock })) } as unknown as Guild;
+	const client = { users: { fetch: vi.fn(async () => ({ send: sendMock })) } };
+	const guild = { id, name: "Test Realm", ownerId: `owner-${id}`, commands: commandManager([]), client } as unknown as Guild;
 	return { guild, send: sendMock };
 }
 
@@ -95,26 +105,27 @@ beforeEach(() => {
 	mocks.log.mockResolvedValue(undefined);
 	mocks.update.mockResolvedValue(undefined);
 	mocks.findByGuildId.mockResolvedValue(null);
+	mocks.issue.mockResolvedValue("ABC123");
 });
 
 describe("R1: the owner has closed DMs", () => {
-	it("logs the failure under its own key, writes no sent key and throws nothing", async () => {
+	it("answers closed, writes no success key and throws nothing", async () => {
 		const { guild } = makeGuild("g1", async () => {
 			throw dmClosedError();
 		});
 
-		await expect(sendSetupInvitation(guild, makeClient())).resolves.toBeUndefined();
+		await expect(sendInstallWelcome(guild, makeClient())).resolves.toBe("closed");
 
-		expect(loggedEvents()).toEqual([BOT_LOG_EVENTS.SETUP_INVITATION_FAILED]);
-		expect(loggedEvents()).not.toContain(BOT_LOG_EVENTS.SETUP_INVITATION_SENT);
+		expect(loggedEvents()).not.toContain(BOT_LOG_EVENTS.INTRO_DM_SENT);
+		expect(loggedEvents()).not.toContain(BOT_LOG_EVENTS.PAIRING_CODE_SENT);
 	});
 
-	it("leaves /setup itself untouched: the invitation module never writes a GuildConfig", async () => {
+	it("leaves /setup itself untouched: the welcome module never writes a GuildConfig", async () => {
 		const { guild } = makeGuild("g1", async () => {
 			throw dmClosedError();
 		});
 
-		await sendSetupInvitation(guild, makeClient());
+		await sendInstallWelcome(guild, makeClient());
 
 		expect(mocks.update).not.toHaveBeenCalled();
 	});
@@ -124,14 +135,13 @@ describe("R2: the clickable mention cannot render", () => {
 	it("still delivers, with the typed /setup instead of a chip, when no command id resolves anywhere", async () => {
 		const { guild, send } = makeGuild("g1");
 
-		await sendSetupInvitation(guild, makeClient(commandManager([])));
+		await sendInstallWelcome(guild, makeClient(commandManager([])));
 
 		expect(send).toHaveBeenCalledOnce();
 		const description = (send.mock.calls[0]![0] as { embeds: Array<{ data: { description?: string } }> }).embeds[0]!.data.description ?? "";
-		expect(description).toContain("/setup");
+		expect(description).toContain("`/setup`");
 		expect(description).not.toMatch(/<\/setup:/);
-		expect(loggedEvents()).toEqual([BOT_LOG_EVENTS.SETUP_INVITATION_SENT]);
-		expect(mocks.log.mock.calls[0]![2]).toMatchObject({ mentionResolved: false });
+		expect(loggedEvents()).toContain(BOT_LOG_EVENTS.INTRO_DM_SENT);
 	});
 });
 
@@ -211,39 +221,22 @@ describe("R7: the OnboardingCheck guard regresses the Default Channels DM", () =
 });
 
 describe("R8: the backfill DMs every owner on the first boot", () => {
-	it("sends each missing guild exactly one DM, waiting the spacing constant between sends and never before the first", async () => {
-		const first = makeGuild("g1");
-		const second = makeGuild("g2");
-		const third = makeGuild("g3");
-		const sleeps: number[] = [];
+	// The backfill is gone (2026-11 item 369): no boot sweep walks guilds to DM their owners,
+	// so the row is now held by main.ts itself, read from disk.
+	const main = sourceOf("main.ts");
 
-		await backfillSetupInvitations(makeClient(undefined, [first.guild, second.guild, third.guild]), async (ms) => {
-			sleeps.push(ms);
-		});
-
-		expect([first.send, second.send, third.send].map((send) => send.mock.calls.length)).toEqual([1, 1, 1]);
-		expect(sleeps).toEqual([BOT_CONSTANTS.SETUP_INVITATION_DM_SPACING_MS, BOT_CONSTANTS.SETUP_INVITATION_DM_SPACING_MS]);
+	it("calls no backfill from main.ts", () => {
+		expect(main).not.toContain("backfillSetupInvitations");
+		expect(main).not.toMatch(/backfill\w*\(/i);
 	});
 
-	it("skips a guild whose key is already written, so a second boot sends nothing", async () => {
-		const only = makeGuild("g1");
-		mocks.has.mockResolvedValue(true);
-
-		await backfillSetupInvitations(makeClient(undefined, [only.guild]), async () => undefined);
-
-		expect(only.send).not.toHaveBeenCalled();
-		expect(mocks.log).not.toHaveBeenCalled();
-	});
-
-	it("keeps walking after one owner's DM fails", async () => {
-		const blocked = makeGuild("g1", async () => {
-			throw dmClosedError();
-		});
-		const open = makeGuild("g2");
-
-		await backfillSetupInvitations(makeClient(undefined, [blocked.guild, open.guild]), async () => undefined);
-
-		expect(open.send).toHaveBeenCalledOnce();
+	it("DMs an owner from main.ts only through the installWelcome and autoLeave functions", () => {
+		expect(main).not.toMatch(/fetchOwner\(|users\.fetch\(|createDM\(|sendDirectMessage\(|sendOwnerDirectMessage\(/);
+		expect(main).toContain('from "@features/setup/installWelcome.js"');
+		expect(main).toContain('from "@features/setup/autoLeave.js"');
+		for (const call of ["greetOwnerOnJoin(guild, client)", "sendInstallWelcome(guild, client)", "sendReinvitePairingCode(guild)", "leaveUnbuildableGuild(guild)"]) {
+			expect(main, call).toContain(call);
+		}
 	});
 });
 
@@ -259,7 +252,9 @@ describe("R9: a new copy line carries an em or en dash", () => {
 
 	it("finds none in any source file the plan added or extended", () => {
 		for (const file of [
-			"features/setup/setupInvitation.ts",
+			"features/setup/installWelcome.ts",
+			"features/setup/autoLeave.ts",
+			"features/setup/innerSanctumNotice.ts",
 			"features/setup/onDemandChannel.ts",
 			"features/setup/removeChannel.ts",
 			"features/setup/tutorialCards.ts",

@@ -364,6 +364,24 @@ export const setupCopy = {
 		deleteReason: "Dero retired 🎛️admin-controls: every control now lives in its own Dero Headquarters channel",
 	},
 
+	// ── the Onboarding heads up (2026-11 item 369) ──
+	// Posted once per server in 🔒inner-sanctum by OnboardingCheck when Discord Onboarding hides
+	// a Dero category from new members. Admin facing, read in the server itself, so it needs no
+	// server name. `hiddenNames` is never empty: the check returns before posting when nothing
+	// is hidden.
+	onboardingHeadsUp: {
+		title: "🧭 New members cannot see Dero yet",
+		description: (hiddenNames: readonly string[]) => {
+			const single = hiddenNames.length === 1;
+			const list = single ? `the **${hiddenNames[0]}** category` : `these categories: **${hiddenNames.join("**, **")}**`;
+			return [
+				`Onboarding is on in this server, so new members will not see ${list} until they opt in through Channels & Roles.`,
+				`To show members what Dero posts, open **Server Settings, Onboarding, Default Channels** and add ${single ? "it" : "them"} to the list.`,
+				"No action is needed if you prefer members to opt in on their own. This notice posts once.",
+			].join("\n\n");
+		},
+	},
+
 	// ── 🏰 DERO HEADQUARTERS steps cards and settings charts (2026-10 item 257 Phase 2b) ──
 	// Admin facing. A button label holds 80 characters; the step labels stay short so the
 	// card reads as a checklist.

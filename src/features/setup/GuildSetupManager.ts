@@ -23,6 +23,7 @@ import {
 	type MessageEditOptions,
 } from "discord.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
+import { sendAutoLeaveDirectMessage } from "./autoLeave.js";
 import type {
 	ISetupConfig,
 	IAdminRoleConfig,
@@ -933,51 +934,25 @@ export class GuildSetupManager {
 		await GuildSetupManager.executeAutoLeave(guild, failedFor);
 	}
 
-	// Execute the auto-leave flow: DM the owner with an Administrator-
+	// Execute the auto-leave flow: DM the owner with an Administrator
 	// invite explanation, audit-log the leave, then call guild.leave().
 	// Each step is best-effort; downstream failures should not prevent
 	// the leave call itself from firing. The DM is the most likely
-	// failure (some owners block DMs from non-friends) so it is wrapped
-	// in its own try/catch and the success boolean threads into the
-	// audit metadata for later review.
+	// failure (some owners block DMs from non-friends), so its outcome
+	// (sent, closed or failed) threads into the audit metadata.
 	private static async executeAutoLeave(guild: Guild, failedForMs: number): Promise<void> {
 		const failedForDays = Math.round(failedForMs / MS_PER_DAY);
 		console.warn(`[autoSetup] auto-leaving guild ${guild.id} after ${failedForDays} day(s) of failed permissions`);
 
-		// Attempt owner DM. The invite URL re-includes Administrator scope
-		// (permissions=8) since the underlying reason the bot left was
-		// channel-creation perm issues; re-inviting with full admin is
-		// the most reliable path back. See memory at
-		// project_rok_commander_invite_url for the rationale on shipping
-		// with permissions=8 in the current version.
-		const botUserId = guild.client.user?.id;
-		const inviteUrl = botUserId
-			? `https://discord.com/oauth2/authorize?client_id=${botUserId}&permissions=8&scope=bot+applications.commands`
-			: null;
-
-		let dmSent = false;
-		try {
-			const owner = await guild.fetchOwner();
-			const dmBody = [
-				`I've been in your server **${guild.name}** for ${failedForDays} day(s) but cannot create the channels I need to operate.`,
-				`This usually means I'm missing the permission to create channels and categories.`,
-				inviteUrl
-					? `If you'd like me back, please re-invite me with this URL (it requests the Administrator scope I need):\n${inviteUrl}`
-					: `Re-invite me with Administrator scope if you'd like me back.`,
-				`Otherwise no action needed, I'll leave shortly to make room for other guilds.`,
-			].join("\n\n");
-			await owner.send(dmBody);
-			dmSent = true;
-		} catch (error) {
-			// DM-blocked or owner not fetchable. Continue with the leave;
-			// the audit row captures dmSent: false so the operator can
-			// reach the owner via another channel if needed.
-			console.warn(`[autoSetup] could not DM owner of ${guild.id} before auto-leave`, error);
-		}
+		// The owner DM, through the one auto leave path (setup/autoLeave.ts, 2026-11 item 369):
+		// one pack copy entry and the botInviteLink install URL, which asks for the
+		// Administrator permission whose absence is why Dero is leaving. It never throws, so the
+		// leave below fires whatever it answers, and its outcome threads into the audit row.
+		const dmSent = await sendAutoLeaveDirectMessage(guild);
 
 		// Audit log the leave so operators can trace why the bot left.
 		// botLogStore.log is generic key-value; failedForDays plus dmSent
-		// is enough to reconstruct the decision without extra context.
+		// (the DM outcome) is enough to reconstruct the decision without extra context.
 		try {
 			await botLogStore.log(guild.id, BOT_LOG_EVENTS.AUTO_LEFT_GUILD, {
 				failedForDays,

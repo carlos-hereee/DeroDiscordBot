@@ -34,7 +34,7 @@ describe("the streamer template's surfaces", () => {
 	it("carries no stub in its setup copy, arrival, pairing DM or channel content", () => {
 		const pack = getPluginCopy(streamer);
 		expectNoStub("setup", pack.setup);
-		expectNoStub("arrival", pack.arrival.description("Guild", "owner-1"));
+		expectNoStub("arrival", pack.arrival.description("Guild", "owner-1", "`/setup`"));
 		expectNoStub("pairingCode", pack.pairingCode.description("ABC123"));
 		expectNoStub("channelContent", pack.channelContent);
 	});
