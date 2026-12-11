@@ -38,6 +38,7 @@ import { parseChipAmount } from "@features/economy/chipWallet.js";
 import { cashOut, payBuyIn, refundBuyIn } from "./holdemChips.js";
 import { botViewOf, decideHoldemMove } from "@features/games/holdemBot.js";
 import { isBotSeatId } from "./botSeat.js";
+import { reportTournamentResult } from "./tournamentResultReport.js";
 import type { BettingAction } from "@features/games/holdemBetting.js";
 import { showPrivateView } from "./privateView.js";
 import { chipsAtHandStart, holdemOutcome, shareOf, type FinishCause, type OutcomeBucket } from "./matchOutcome.js";
@@ -951,6 +952,11 @@ async function settleOutcome(
 	// the removal writes kickedIds before it touches the table, so the room a removal
 	// itself finishes always carries them.
 	if (claimed) void recordMatchRatings(room, placements(table), room.kickedIds ?? [], { rated: isRatedHoldemSession(table.handNumber) });
+	// A natural heads up finish goes to Tournament Arc for any bracket with automatic hold em
+	// results on (2026-12 item 270). Here and never in closeTable, whose End table crowns the chip
+	// leader; only the claim's winner posts, so a racing clock fold cannot post twice. The reporter
+	// checks the seats, bots and removals itself and never throws.
+	if (claimed) void reportTournamentResult(room, table);
 }
 
 // The bucket for a tournament that ended on `outcome`. The winner's made hand is read

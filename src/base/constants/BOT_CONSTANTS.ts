@@ -463,6 +463,13 @@ export const BOT_CONSTANTS = {
 		// The longest note the owner may keep on a network ban. Only the owner reads it,
 		// and a short cap keeps a pasted wall of text out of the ban list.
 		BAN_REASON_MAX_LENGTH: 200,
+		// How long the Tournament Arc eligibility route keeps the set of servers that meet the
+		// server board minimum (2026-12 item 270). Building it reads every consenting rated
+		// player's tag, one Discord read each when uncached, which can pass the platform's 5
+		// second ceiling on a join; one minute lets a burst of joins at registration share one
+		// read while a server that just reached the minimum waits at most a minute. Raising it
+		// only delays a newly eligible server; lowering it toward zero brings back slow joins.
+		TOURNAMENT_ELIGIBILITY_CACHE_MS: 60_000,
 	},
 
 	// ── age gate (2026-11 item 302, ElevenLabs Startup Grant compliance) ──

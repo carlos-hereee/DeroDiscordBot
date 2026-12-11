@@ -117,7 +117,7 @@ function rateServer(
 
 // ── reading the board ─────────────────────────────────────────────────
 /** What every server board is ranked from, read once: the eligible servers, their tag wearers, and the ratings behind them. */
-interface ServerBoardInputs {
+export interface ServerBoardInputs {
 	servers: EligibleServer[];
 	wearers: TagWearer[];
 	ratings: IPlayerRating[];
@@ -143,8 +143,13 @@ export async function serverBoardsByGame(client: Client): Promise<Map<RatedGame,
 	return boards;
 }
 
-// Null when no server is eligible, before any rating or tag is read.
-async function readServerBoardInputs(client: Client): Promise<ServerBoardInputs | null> {
+/**
+ * The eligible servers, their tag wearers and the ratings behind them, or null when no server
+ * is eligible, before any rating or tag is read. Exported for the Tournament Arc eligibility
+ * check (tournamentEligibility.ts, 2026-12 item 270), which ranks from the same read so there is
+ * one eligibility rule, never a second.
+ */
+export async function readServerBoardInputs(client: Client): Promise<ServerBoardInputs | null> {
 	const [configs, bans, consenting] = await Promise.all([
 		guildConfigStore.findNetworkBoardConfigs() as Promise<NetworkGuildConfig[]>,
 		networkBanStore.findAll(),
