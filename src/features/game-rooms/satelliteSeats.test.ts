@@ -19,6 +19,10 @@ vi.mock("@features/ratings/recordMatchRatings.js", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@features/ratings/recordMatchRatings.js")>()),
 	recordMatchRatings: vi.fn(),
 }));
+vi.mock("@utils/serverApi.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@utils/serverApi.js")>()),
+	serverApi: { post: vi.fn() },
+}));
 
 import {
 	handleSatelliteChannelDelete,
@@ -31,6 +35,7 @@ import { gameRoomStore } from "@db/stores/gameRoomStore.js";
 import { roomTrail } from "./roomTrail.js";
 import { roomLifecycle } from "./roomLifecycle.js";
 import { recordMatchRatings } from "@features/ratings/recordMatchRatings.js";
+import { serverApi } from "@utils/serverApi.js";
 import { act, createTable, dealHand, handInProgress, joinTable, whoActs, type HoldemTable } from "@features/games/holdemTable.js";
 import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
 import type { IGameRoom } from "@db/models/GameRoom.js";
@@ -135,6 +140,20 @@ describe("a remote member leaving their own server", () => {
 		// Excluded, exactly as Phase 4's removal is: the row the finish rated carries them on kickedIds.
 		expect(ratingMock).toHaveBeenCalledOnce();
 		expect(ratingMock.mock.calls[0][2]).toEqual([REMOTE]);
+	});
+
+	it("never reports the heads up finish it causes to Tournament Arc, even from a row read without kickedIds", async () => {
+		const room = makeRoom(betweenHands([HOST, REMOTE]));
+		const updated = afterSeatOut(room, [REMOTE]);
+		storeMock.findOpenBySatellitePlayer.mockResolvedValue([room]);
+		storeMock.seatOutSatellitePlayers.mockResolvedValue(updated);
+		storeMock.findByRoomId.mockResolvedValue({ ...updated, kickedIds: [] });
+
+		await handleSatelliteMemberRemove(client, { id: REMOTE, guild: { id: "remote-guild" } });
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(finishMock).toHaveBeenCalledOnce();
+		expect(serverApi.post).not.toHaveBeenCalled();
 	});
 
 	it("leaves a table with players left playing on, without ending the host room", async () => {

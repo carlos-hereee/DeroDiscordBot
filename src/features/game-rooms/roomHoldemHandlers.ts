@@ -895,6 +895,9 @@ export async function playHoldemBotTurn(client: Client, room: IGameRoom, now: Da
 interface HoldemEnding {
 	cause: FinishCause;
 	handStartChips: ReadonlyMap<string, number>;
+	// False when the end came from a seat leaving the table without its own say: a guild kick,
+	// ban or leave (roomDeparture) or a satellite seat out. See SeatLeaveOptions.reportsTournament.
+	reportsTournament?: boolean;
 }
 
 // Everything that happens after any action, whoever caused it. Shared by the button path, the
@@ -955,8 +958,9 @@ async function settleOutcome(
 	// A natural heads up finish goes to Tournament Arc for any bracket with automatic hold em
 	// results on (2026-12 item 270). Here and never in closeTable, whose End table crowns the chip
 	// leader; only the claim's winner posts, so a racing clock fold cannot post twice. The reporter
-	// checks the seats, bots and removals itself and never throws.
-	if (claimed) void reportTournamentResult(room, table);
+	// checks the seats, bots and removals itself and never throws; a server departure or a
+	// satellite seat out never reaches it (reportsTournament false).
+	if (claimed && ending.reportsTournament !== false) void reportTournamentResult(room, table);
 }
 
 // The bucket for a tournament that ended on `outcome`. The winner's made hand is read
@@ -1095,6 +1099,11 @@ interface SeatLeaveOptions {
 	// Post the seat's own leave line, saying what went back to the wallet. A host's removal and
 	// a server leave post their own reason first instead.
 	leaveLine?: boolean;
+	// False keeps a heads up finish this leave causes out of Tournament Arc (2026-12 item 270, AFK
+	// decision 2026-12-11). A guild kick or ban and a satellite seat out reach here with no
+	// kickedIds write of the bracket opponent's doing, so a moderator could otherwise remove the
+	// opponent from the server to win the match; such a finish needs a manual report instead.
+	reportsTournament?: boolean;
 }
 
 /**
@@ -1148,7 +1157,7 @@ async function leaveSeatOnce(client: Client, room: IGameRoom, userId: string, ac
 		// A removal or a server leave posted its own reason; this says where the stack went.
 		await roomTrail.postMove(client, room, { actorId: userId, kind: "system", text: gameRoomsCopy.holdem.stackForfeited(userId, forfeited) });
 	}
-	await settleOutcome(client, room, table, outcome, actorId, { cause: "forfeit", handStartChips }, turn);
+	await settleOutcome(client, room, table, outcome, actorId, { cause: "forfeit", handStartChips, reportsTournament: options.reportsTournament }, turn);
 	if (outcome.foldedHand) announceDealer({ client, roomId: room.roomId, before, after: toPublicView(table), outcome });
 	return "left";
 }

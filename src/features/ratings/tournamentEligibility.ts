@@ -1,4 +1,4 @@
-import type { Client } from "discord.js";
+import { DiscordAPIError, RESTJSONErrorCodes, type Client, type User } from "discord.js";
 import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
 import { networkBanStore } from "@db/stores/networkBanStore.js";
@@ -72,22 +72,36 @@ export function resetRatedGuildsMemo(): void {
 }
 
 // ── the check ─────────────────────────────────────────────────────────
+// The entrant, read fresh, or null when Discord answers Unknown User (10013): a deleted account
+// can never wear a tag, so it is refused rather than answered 500, which the platform reads as
+// "try again" forever. Every other failure is thrown, so a transient error still fails closed.
+async function fetchEntrant(client: Client, discordUserId: string): Promise<User | null> {
+	try {
+		// force: the cached user may carry the tag the member wore before they changed it.
+		return await client.users.fetch(discordUserId, { force: true });
+	}
+	catch (error) {
+		if (error instanceof DiscordAPIError && error.code === RESTJSONErrorCodes.UnknownUser) return null;
+		throw error;
+	}
+}
+
 /**
  * Whether `discordUserId` may enter a rated server gated tournament, in this order:
  * ① the member, the bans and the network configs, read fresh; ② a network banned member is
  * refused; ③ a member showing no server tag is refused; ④ a tag of a server off the network,
  * without GUILD_TAGS or banned is refused; ⑤ only a server in the memoized ranking is eligible.
- * Throws when Discord or the database cannot be read, so the route answers 500 and the platform
- * fails the join closed rather than calling a readable member ineligible.
+ * An account Discord says does not exist is refused. Throws when Discord or the database cannot
+ * otherwise be read, so the route answers 500 and the platform fails the join closed rather than
+ * calling a readable member ineligible.
  */
 export async function checkTournamentEligibility(client: Client, discordUserId: string): Promise<TournamentEligibility> {
-	// force: the cached user may carry the tag the member wore before they changed it.
 	const [member, configs, bans] = await Promise.all([
-		client.users.fetch(discordUserId, { force: true }),
+		fetchEntrant(client, discordUserId),
 		guildConfigStore.findNetworkBoardConfigs() as Promise<NetworkGuildConfig[]>,
 		networkBanStore.findAll(),
 	]);
-	if (isUserBanned(bans, discordUserId)) return NOT_ELIGIBLE;
+	if (!member || isUserBanned(bans, discordUserId)) return NOT_ELIGIBLE;
 
 	// A hidden tag (identityEnabled false) earns no server points on the board either, and a
 	// tag without its text would put an empty label on the public bracket.

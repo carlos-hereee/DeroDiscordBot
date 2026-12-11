@@ -106,7 +106,8 @@ export async function seatOutSatellitePlayers(
 		// A fresh read per player: the previous removal moved the table, and the removal's
 		// own compare and swap would otherwise spend its retries rediscovering that.
 		const current = (await gameRoomStore.findByRoomId(room.guildId, room.roomId)) ?? updated;
-		const removal = await removeFromTable(client, current, userId, userId);
+		// A seat out is never the player's own choice, so it never decides a Tournament Arc match.
+		const removal = await removeFromTable(client, current, userId, userId, { reportsTournament: false });
 		// Nothing to take off the table (a member seated through the satellite who never
 		// bought in) still changes the room's lists, so the table redraws either way, as
 		// it does after the host's own removal.

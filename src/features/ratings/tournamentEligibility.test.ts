@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { Client } from "discord.js";
+import { DiscordAPIError, RESTJSONErrorCodes, type Client } from "discord.js";
 
 const mocks = vi.hoisted(() => ({
 	findNetworkBoardConfigs: vi.fn(),
@@ -40,7 +40,10 @@ const showing = (guildId: string, tag = "KING"): Identity => ({ identityEnabled:
 // The wearers who rank a server: `count` consenting, rated players showing its tag.
 const wearerIds = (guildId: string, count: number): string[] => Array.from({ length: count }, (_unused, index) => `${guildId}-${index}`);
 
-function fakeClient(entrant: Identity | null): { client: Client; fetchUser: ReturnType<typeof vi.fn> } {
+// A DiscordAPIError carrying only its code, the one field the check reads.
+const discordError = (code: number): DiscordAPIError => Object.assign(Object.create(DiscordAPIError.prototype) as DiscordAPIError, { code });
+
+function fakeClient(entrant: Identity | null | DiscordAPIError): { client: Client; fetchUser: ReturnType<typeof vi.fn> } {
 	const cache = new Map<string, { primaryGuild: Identity }>();
 	for (const userId of wearerIds(RATED_GUILD, MIN)) cache.set(userId, { primaryGuild: showing(RATED_GUILD) });
 	for (const userId of wearerIds(SMALL_GUILD, MIN - 1)) cache.set(userId, { primaryGuild: showing(SMALL_GUILD) });
@@ -49,7 +52,8 @@ function fakeClient(entrant: Identity | null): { client: Client; fetchUser: Retu
 		[SMALL_GUILD, { id: SMALL_GUILD, name: "Small Kingdom", features: ["GUILD_TAGS"] }],
 	]);
 	const fetchUser = vi.fn(async () => {
-		if (!entrant) throw new Error("Unknown User");
+		if (entrant instanceof DiscordAPIError) throw entrant;
+		if (!entrant) throw new Error("gateway timeout");
 		return { primaryGuild: entrant };
 	});
 	const client = { users: { cache, fetch: fetchUser }, guilds: { cache: guilds } } as unknown as Client;
@@ -112,6 +116,14 @@ describe("checkTournamentEligibility", () => {
 
 	it("throws when Discord cannot read the entrant, so the platform fails the join closed", async () => {
 		await expect(checkTournamentEligibility(fakeClient(null).client, ENTRANT)).rejects.toThrow();
+	});
+
+	it("refuses an account Discord says does not exist (Unknown User) rather than failing every retry", async () => {
+		await expect(checkTournamentEligibility(fakeClient(discordError(RESTJSONErrorCodes.UnknownUser)).client, ENTRANT)).resolves.toEqual({ eligible: false });
+	});
+
+	it("still throws any other Discord error, so a transient one fails the join closed", async () => {
+		await expect(checkTournamentEligibility(fakeClient(discordError(RESTJSONErrorCodes.MaximumNumberOfGuildsReached)).client, ENTRANT)).rejects.toBeInstanceOf(DiscordAPIError);
 	});
 });
 

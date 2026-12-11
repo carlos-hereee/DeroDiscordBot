@@ -88,8 +88,17 @@ describe("departMatch (2026-10 item 276, audit P1-4)", () => {
 		await departMatch(client, room, "leaver-1", "leftServer");
 
 		expect(postMove).toHaveBeenCalledWith(client, room, expect.objectContaining({ kind: "system", text: LEFT_LINE }));
-		expect(removeFromTable).toHaveBeenCalledWith(client, room, "leaver-1", "leaver-1");
+		// A server leave (a kick or ban included) never decides a Tournament Arc match (2026-12 item 270).
+		expect(removeFromTable).toHaveBeenCalledWith(client, room, "leaver-1", "leaver-1", { reportsTournament: false });
 		expect(finish).not.toHaveBeenCalled();
+	});
+
+	it("lets a Hold'em player's own confirmed Forfeit decide a Tournament Arc match", async () => {
+		const room = makeRoom("holdem");
+
+		await departMatch(client, room, "leaver-1", "forfeit");
+
+		expect(removeFromTable).toHaveBeenCalledWith(client, room, "leaver-1", "leaver-1", { reportsTournament: true });
 	});
 
 	it("leaves a Blackjack seat through the table's own Leave", async () => {

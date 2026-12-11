@@ -49,7 +49,9 @@ export async function departMatch(client: Client, room: IGameRoom, userId: strin
 		}
 		case "holdem": {
 			await roomTrail.postMove(client, room, reason);
-			const removal = await removeFromTable(client, room, userId, userId);
+			// Only the player's own confirmed Forfeit may decide a Tournament Arc match: a server
+			// leave includes a kick or ban, which a moderator in the bracket could use to win.
+			const removal = await removeFromTable(client, room, userId, userId, { reportsTournament: cause === "forfeit" });
 			if (removal === "busy") console.warn("[game-rooms] a departing seat stayed at its Hold'em table after every retry", { roomId: room.roomId, userId });
 			await handOnIfHost(client, room, userId);
 			return;

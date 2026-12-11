@@ -29,8 +29,8 @@ import type { IGameRoom } from "@db/models/GameRoom.js";
 // ── the reporter's one call site (2026-12 item 270) ───────────────────────
 // What:  the real Hold'em handlers with the server post mocked, so what is pinned is the wiring:
 //        only settleOutcome's claimed branch reports, a natural heads up finish posts once, and a
-//        three seat table, a host's End table, a table after a removal, a table with a Dero bot
-//        seat and a finish another path already claimed post nothing.
+//        three seat table, a host's End table, a table after a removal or a server departure, a
+//        table with a Dero bot seat and a finish another path already claimed post nothing.
 
 type Mock = ReturnType<typeof vi.fn>;
 const storeMock = gameRoomStore as unknown as Record<"update" | "updateSecretIf" | "findByRoomId", Mock>;
@@ -98,6 +98,14 @@ describe("a natural heads up finish", () => {
 		expect(postMock).toHaveBeenCalledWith(TOURNAMENT_MATCH_RESULT_PATH, { winnerDiscordId: B, loserDiscordId: A, gameRoomId: "room-1" });
 	});
 
+	it("posts a player's own confirmed Forfeit, the voluntary leave roomDeparture passes through", async () => {
+		await expect(removeFromTable(makeInteraction(A).client, makeRoom(dealtTable([A, B])), A, A, { reportsTournament: true })).resolves.toBe("removed");
+		await settle();
+
+		expect(postMock).toHaveBeenCalledOnce();
+		expect(postMock).toHaveBeenCalledWith(TOURNAMENT_MATCH_RESULT_PATH, { winnerDiscordId: B, loserDiscordId: A, gameRoomId: "room-1" });
+	});
+
 	it("posts nothing when another path already won finish's claim", async () => {
 		finishMock.mockResolvedValue(false);
 
@@ -133,6 +141,16 @@ describe("finishes that never post", () => {
 		const table = dealtTable([A, B]);
 
 		await expect(removeFromTable(makeInteraction(A).client, makeRoom(table, { kickedIds: [B] }), B, A)).resolves.toBe("removed");
+		await settle();
+
+		expect(finishMock).toHaveBeenCalledOnce();
+		expect(postMock).not.toHaveBeenCalled();
+	});
+
+	it("a guild kick, ban or leave, which writes no kickedIds (roomDeparture's leftServer)", async () => {
+		const table = dealtTable([A, B]);
+
+		await expect(removeFromTable(makeInteraction(A).client, makeRoom(table), B, B, { reportsTournament: false })).resolves.toBe("removed");
 		await settle();
 
 		expect(finishMock).toHaveBeenCalledOnce();
