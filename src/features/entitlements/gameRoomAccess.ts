@@ -179,7 +179,7 @@ export const gameRoomUpgradeEmbed = (upgradeUrl?: string): EmbedBuilder => {
 		.setTitle("Game rooms")
 		.setDescription(
 			[
-				"Opening a game room is part of a paid plan on Company Uno.",
+				"Opening a game room is part of a paid plan on companyuno.",
 				"",
 				`See what is included at ${link}.`,
 			].join("\n")

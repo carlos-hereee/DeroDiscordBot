@@ -116,7 +116,7 @@ export const setupCopy = {
 		actorDashboard: "the dashboard",
 		actorDero: "Dero",
 		// The embed author when a dashboard route acted: no member stands behind it.
-		authorDashboard: "Company Uno dashboard",
+		authorDashboard: "companyuno dashboard",
 		/** One audit line: when, what, who, then the subject and detail when there are any. The embed's fallback. */
 		line: ({ kind, atSeconds, actor, subject, detail }: AdminLogLineInput): string =>
 			[`<t:${atSeconds}:f>`, `**${ADMIN_LOG_LABELS[kind]}**`, `by ${actor}`, subject ? clip(subject) : null, detail ? clip(detail) : null]

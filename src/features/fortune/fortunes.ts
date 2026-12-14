@@ -33,7 +33,7 @@ export const COMMON_FORTUNES: Fortune[] = [
 	{ verdict: "MOST LIKELY", flavor: "The winds whisper: most likely.", luck: 1 },
 	{ verdict: "SIGNS POINT TO YES", flavor: "Dero consults the ledger. Signs point to yes.", luck: 1 },
 	{ verdict: "ABSOLUTELY", flavor: "Absolutely, and tell them Dero sent you.", luck: 2 },
-	{ verdict: "SHIP IT", flavor: "Company Uno says: ship it.", luck: 1 },
+	{ verdict: "SHIP IT", flavor: "companyuno says: ship it.", luck: 1 },
 	{ verdict: "THE RUNES ALIGN", flavor: "The runes align. Proceed, mortal.", luck: 1 },
 	{ verdict: "DERO APPROVES", flavor: "Bold move. Dero approves.", luck: 1 },
 	// Neutral (5)

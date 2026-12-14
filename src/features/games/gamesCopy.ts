@@ -369,7 +369,7 @@ export const gamesCopy = {
 	// here when it retired rather than deleted, because both have consumers that have
 	// nothing to do with two-player games: `footer` is the spine of EVERY embed this
 	// feature builds, and `outsideGuild` is hangman's "not in a DM" refusal.
-	footer: "Company Uno • for fun only",
+	footer: "companyuno • for fun only",
 	outsideGuild: "Games only work inside a server, not in a DM.",
 	// Refused rather than allowed, because a casual round posted inside a game room
 	// would put a SECOND hangman in the channel, drawn from the word bank, with no

@@ -73,7 +73,7 @@ export const deroBrainCopy = {
 		status: "Show whether Dero's brain is online and whether Dero is in a voice call",
 		join: "Bring Dero into your voice channel. Dero listens only to members on its task list",
 		leave: "Send Dero out of this server's voice call",
-		plan: "Server owner: get a code for the Dero server plan or to connect this server to Company Uno",
+		plan: "Server owner: get a code for the Dero server plan or to connect this server to companyuno",
 	},
 
 	// ── /dero tell, before and after the brain answers ──

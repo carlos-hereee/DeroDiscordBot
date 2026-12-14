@@ -15,7 +15,7 @@ export const fortuneCopy = {
 
 	// Always shown on both tiers, the "for fun only" guardrail that keeps any
 	// answer from reading as real advice.
-	disclaimerFooter: "Company Uno • for fun only, not actual advice",
+	disclaimerFooter: "companyuno • for fun only, not actual advice",
 
 	// Prefixes the echoed question in the embed. The question is only ever
 	// rendered inside an embed with mention parsing disabled, so it cannot ping.

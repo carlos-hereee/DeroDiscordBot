@@ -62,7 +62,7 @@ export function buildSuggestionModal(): ModalBuilder {
 		.setStyle(TextInputStyle.Paragraph)
 		.setRequired(true)
 		.setMaxLength(1000)
-		.setPlaceholder("What would you like to share with the Company Uno team?");
+		.setPlaceholder("What would you like to share with the companyuno team?");
 
 	const row = new ActionRowBuilder<TextInputBuilder>().addComponents(textInput);
 	modal.addComponents(row);

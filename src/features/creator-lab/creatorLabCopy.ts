@@ -11,7 +11,7 @@ export const creatorLabConnectCopy = {
 	code: (code: string, minutes: number): string =>
 		[
 			`**\`${code}\`**`,
-			`Paste it in the Creator Lab tab of your Company Uno dashboard within ${minutes} minutes. A new code replaces this one.`,
+			`Paste it in the Creator Lab tab of your companyuno dashboard within ${minutes} minutes. A new code replaces this one.`,
 			"Once linked, Dero sends you a short read of each new video you analyze, here in your DMs.",
 		].join("\n\n"),
 	unavailable: "Creator Lab messages from Dero are not switched on yet.",
@@ -32,7 +32,7 @@ export const analysisDmCopy = {
 		source === "chat"
 			? `Dero read ${count} chat messages from your ${PLATFORM_NAMES[platform] ?? platform} stream. Here is what your viewers kept coming back to.`
 			: `Dero read ${count} comments on your ${PLATFORM_NAMES[platform] ?? platform} video. Here is what your viewers kept coming back to.`,
-	footer: "Open Creator Lab on your Company Uno dashboard for the full read and your habit loop.",
+	footer: "Open Creator Lab on your companyuno dashboard for the full read and your habit loop.",
 };
 
 // Phase 5: the weekly growth tips a paid creator with little comment activity gets by DM. The niche
@@ -51,7 +51,7 @@ export const tipsDmCopy = {
 	intro: (niche: string): string =>
 		`Your newest videos do not have many comments yet, so Dero cannot read patterns from them. Here is what tends to work in ${NICHE_WORDS[niche] ?? "your niche"}.`,
 	tipName: (index: number): string => `Tip ${index + 1}`,
-	footer: "New tips arrive each week while your comments grow. Change your niche in Creator Lab on your Company Uno dashboard.",
+	footer: "New tips arrive each week while your comments grow. Change your niche in Creator Lab on your companyuno dashboard.",
 };
 
 // ── Live capture (2026-11 item 284 Phase 3) ──
@@ -63,7 +63,7 @@ export const liveLinkCopy = {
 	code: (code: string, minutes: number): string =>
 		[
 			`**\`${code}\`**`,
-			`Paste it in Live capture, in the Highlight log of Creator Lab on your Company Uno dashboard, within ${minutes} minutes, with the Twitch channel to watch. A new code replaces this one.`,
+			`Paste it in Live capture, in the Highlight log of Creator Lab on your companyuno dashboard, within ${minutes} minutes, with the Twitch channel to watch. A new code replaces this one.`,
 			"Once linked, members here can run /highlight and /count while that channel is live, and every mark lands in the team's highlight log.",
 		].join("\n\n"),
 	guildOnly: "Run this in the server channel your chat uses during streams.",

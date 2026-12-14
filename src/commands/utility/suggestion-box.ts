@@ -13,7 +13,7 @@ import { buildSuggestionModal } from "@features/suggestion-box/SuggestionBox.js"
 
 export const data = new SlashCommandBuilder()
 	.setName("suggestion-box")
-	.setDescription("Send a suggestion or feature request to the Company Uno team");
+	.setDescription("Send a suggestion or feature request to the companyuno team");
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
 	await interaction.showModal(buildSuggestionModal());

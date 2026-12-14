@@ -18,7 +18,7 @@ const MS_PER_MINUTE = 60_000;
 
 export const data = new SlashCommandBuilder()
 	.setName("creator-lab-connect")
-	.setDescription("Link your Discord to Company Uno Creator Lab so Dero can DM your video reads");
+	.setDescription("Link your Discord to companyuno Creator Lab so Dero can DM your video reads");
 
 export async function execute(interaction: ChatInputCommandInteraction): Promise<void> {
 	if (!creatorLabDmEnabled) {

@@ -101,7 +101,7 @@ export const earlyAccessEmbed = (generalReleaseAt: Date): EmbedBuilder => {
     .setTitle("Early access feature")
     .setDescription(
       [
-        "This Dero feature is in **early access for Studio plans** on Company Uno.",
+        "This Dero feature is in **early access for Studio plans** on companyuno.",
         `It opens to everyone <t:${releaseTs}:R> (on <t:${releaseTs}:D>).`,
         "",
         "Studio unlocks new Dero powers the moment they ship. See https://www.companyuno.com/pricing.",

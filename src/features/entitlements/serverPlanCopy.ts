@@ -27,7 +27,7 @@ export const serverPlanCommandCopy = {
 		[
 			`**\`${code}\`**`,
 			`It expires in ${minutes} minutes and replaces any older code for this server, so use the newest one.`,
-			"Enter it on the Company Uno pricing page, or in the Company Uno dashboard's \"Connect your Discord server\" panel.",
+			"Enter it on the companyuno pricing page, or in the companyuno dashboard's \"Connect your Discord server\" panel.",
 		].join("\n\n"),
 	covered: "This server already has the bigger voice budget and more private game rooms.",
 	failed: "Dero could not make a code just now. Try /dero plan again in a moment.",

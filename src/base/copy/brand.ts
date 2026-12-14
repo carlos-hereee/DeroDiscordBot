@@ -20,7 +20,7 @@ import { join } from "node:path";
 
 // Platform brand, not bot brand. Survives any pack-name changes and reinforces
 // companyuno.com recognition across every embed the bot posts.
-export const FOOTER = "Company Uno";
+export const FOOTER = "companyuno";
 
 // Dero, the Company Uno mascot, is the bot's visual identity. Set as the embed
 // author in embedBuilder.base() so every embed carries his name and icon. The

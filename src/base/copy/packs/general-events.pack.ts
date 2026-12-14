@@ -629,7 +629,7 @@ export const generalEventsCopy: IPluginCopy = {
 				},
 				{
 					name: "💡 Suggestion Box",
-					value: ["`/suggestion-box`", "Send a suggestion or feature request to the Company Uno team."].join("\n"),
+					value: ["`/suggestion-box`", "Send a suggestion or feature request to the companyuno team."].join("\n"),
 				},
 				// The ONE place the games touch a copy pack, and it is a command
 				// LISTING rather than game content, so it does not contradict the
