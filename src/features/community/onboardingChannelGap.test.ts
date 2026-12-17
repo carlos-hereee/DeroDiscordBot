@@ -75,13 +75,21 @@ interface IChannelSpec {
 	send?: boolean;
 	/** Whether Dero holds View, Manage Roles and Send in the channel. */
 	deroCan?: boolean;
+	/**
+	 * Like real discord.js: the overwrite edit answers before the gateway's channel update
+	 * reaches the cache, so permissionsFor still reads the old overwrites until a fetch.
+	 */
+	lagged?: boolean;
 }
 
 // A channel whose resolved permissions answer for @everyone and for Dero's own member,
 // and whose @everyone edit really opens it, so the recount after Confirm sees the change.
 function fakeChannel(spec: IChannelSpec) {
 	const state = { view: spec.view ?? true, send: spec.send ?? false };
+	// What Discord holds; the cached state above catches up only on a fetch when lagged.
+	const discord = { ...state };
 	return {
+		syncFromDiscord: () => Object.assign(state, discord),
 		id: spec.id,
 		name: spec.name ?? spec.id,
 		type: spec.type ?? ChannelType.GuildText,
@@ -97,8 +105,9 @@ function fakeChannel(spec: IChannelSpec) {
 		}),
 		permissionOverwrites: {
 			edit: vi.fn(async (_role: unknown, options: { ViewChannel?: boolean; SendMessages?: boolean }) => {
-				if (options.ViewChannel) state.view = true;
-				if (options.SendMessages) state.send = true;
+				if (options.ViewChannel) discord.view = true;
+				if (options.SendMessages) discord.send = true;
+				if (!spec.lagged) Object.assign(state, discord);
 			}),
 		},
 	};
@@ -125,6 +134,12 @@ function makeGuild(extra: IChannelSpec[] = [], options: { manageChannels?: boole
 		},
 		channels: {
 			cache,
+			// A forced fetch reads Discord itself, so a lagged cache entry catches up.
+			fetch: vi.fn(async (id: string) => {
+				const channel = cache.get(id);
+				channel?.syncFromDiscord();
+				return channel ?? null;
+			}),
 			create: vi.fn(async (input: { name: string; type: ChannelType; parent?: string | null }) => {
 				created += 1;
 				const channel = fakeChannel({ id: `created-${created}`, name: input.name, type: input.type, parentId: input.parent ?? null, send: input.type === ChannelType.GuildText });
@@ -467,6 +482,19 @@ describe("Submit, review and Confirm", () => {
 		const review = posted(onboardingChannel.send, 0);
 		expect(customIdsOf(review)).toEqual([COMMUNITY_CUSTOM_IDS.gapCancel]);
 		expect(textOf(review)).toContain(gap.names.customEmoji(2));
+	});
+
+	it("an opened channel counts even when the cache has not caught up yet, so every pick writes and the draft follows", async () => {
+		const guild = makeGuild([
+			{ id: "news-ro", position: 1, lagged: true },
+			{ id: "rules-ro", name: "faq", position: 2, lagged: true },
+		]);
+		await pressAndSubmit(guild, { open: ["news-ro", "rules-ro"], category: "none", names: "" });
+		const confirmPress = await confirm(guild);
+		expect(guild.channels.cache.get("rules-ro")!.permissionOverwrites.edit).toHaveBeenCalled();
+		expect(auditRows()).toEqual([expect.objectContaining({ outcome: "filled", openedChannelIds: ["news-ro", "rules-ro"] })]);
+		expect(textOf(posted(confirmPress.editReply, 0))).toContain("Everyone can now post in 5 channels");
+		expect(guild.fetchOnboarding).toHaveBeenCalledTimes(1);
 	});
 
 	it("a double Confirm writes once", async () => {

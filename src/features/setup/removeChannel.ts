@@ -21,7 +21,7 @@ import { demolishChannels } from "./selfDestruct.js";
 //        opt out is written before any delete, or ChannelDeleteWatcher could read the old
 //        row and rebuild the channel it just saw go.
 
-/** What a Remove came to: the channel went, Dero let go of it, Discord said no, or it was already empty. */
+/** What a Remove came to: the channel went, Dero let go of it, Discord said no, or it was already empty (or holds another channel now). */
 export type RemoveOutcome = "deleted" | "released" | "refused" | "gone";
 
 /**
@@ -59,22 +59,27 @@ const removeQueue = createGuildQueue();
  * the category with its last channel. `stepId` is the step listed as moved past, so the
  * tutorial never walks backward. Rethrows a failed row write for the caller to log; a refused
  * delete is an outcome, and a failed category tidy costs only an empty category.
+ * `confirmedChannelId` is the channel the admin's prompt named: a slot that holds another one
+ * by the time the queue reaches this Remove answers "gone" and is left alone.
  */
-export async function removeNoticeBoardChannel(guild: Guild, field: OnDemandField, stepId: string): Promise<RemoveOutcome> {
-	return removeQueue.run(guild.id, () => removeNow(guild, field, stepId));
+export async function removeNoticeBoardChannel(guild: Guild, field: OnDemandField, stepId: string, confirmedChannelId?: string): Promise<RemoveOutcome> {
+	return removeQueue.run(guild.id, () => removeNow(guild, field, stepId, confirmedChannelId));
 }
 
 // ── one Remove, with the queue held ──────────────────────────────────────────
-// ① re-read the row, since the confirm waited up to a minute;
+// ① re-read the row, since the confirm waited up to a minute, and stop when the slot moved;
 // ② list the opt out, before anything can be deleted;
 // ③ delete a built channel, and roll the opt out back if Discord refused;
 // ④ empty the slot, its intro and its anchors in one write;
 // ⑤ keep the step moved past, tell the meetings feature its notes channel is gone, release the
 //   Meeting Hall and tidy the category.
-async function removeNow(guild: Guild, field: OnDemandField, stepId: string): Promise<RemoveOutcome> {
+async function removeNow(guild: Guild, field: OnDemandField, stepId: string, confirmedChannelId?: string): Promise<RemoveOutcome> {
 	const row = (await guildConfigStore.findByGuildId(guild.id)) as unknown as RemoveRow | null;
 	const channelId = typeof row?.[field] === "string" ? (row[field] as string) : null;
 	if (!channelId) return "gone";
+	// The prompt waits up to a minute, and in that time another admin can remove the channel and
+	// add it back. The rebuilt channel is not the one this admin agreed to delete, with its messages.
+	if (confirmedChannelId && channelId !== confirmedChannelId) return "gone";
 
 	const adoptedIds = readAdoptedChannelIds(row);
 	const isAdopted = adoptedIds.includes(channelId);

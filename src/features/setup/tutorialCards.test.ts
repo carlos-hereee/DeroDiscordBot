@@ -526,7 +526,8 @@ describe("Remove", () => {
 		await handleRemove(interaction(), "intro");
 
 		expect(order).toEqual(["acknowledge", "remove", "log", "redraw", "rewrite"]);
-		expect(mocks.removeNoticeBoardChannel).toHaveBeenCalledWith(expect.objectContaining({ id: GUILD_ID }), "introChannelId", "onboarding:intro");
+		// The channel the prompt named rides along, so a slot that moved meanwhile is left alone.
+		expect(mocks.removeNoticeBoardChannel).toHaveBeenCalledWith(expect.objectContaining({ id: GUILD_ID }), "introChannelId", "onboarding:intro", "c-intro");
 		expect(answerOf(mocks.edit.mock.calls[0]!)).toContain(removeCopy.deleted(LABEL));
 	});
 

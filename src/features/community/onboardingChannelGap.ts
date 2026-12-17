@@ -559,7 +559,12 @@ async function writePicks(guild: Guild, config: IConfigureOnboardingConfig, pick
 			// Only @everyone's entry changes; every other overwrite on the channel stays as it is.
 			await channel.permissionOverwrites.edit(guild.roles.everyone, { ViewChannel: true, SendMessages: true }, { reason });
 			progress.openedChannelIds.push(id);
-			if (channel.permissionsFor(guild.roles.everyone)?.has(EVERYONE_SEND) !== true) {
+			// discord.js answers the overwrite edit before the gateway's channel update reaches
+			// the cache, so the cached channel can still read the old overwrites. A forced fetch
+			// reads Discord itself; without it a channel that did open is reported as blocked,
+			// the remaining picks are never written, and the recount below misses it.
+			const opened = await guild.channels.fetch(id, { force: true }).catch(() => null);
+			if ((opened ?? channel).permissionsFor(guild.roles.everyone)?.has(EVERYONE_SEND) !== true) {
 				return { progress, refusal: { outcome: "open-unconfirmed", ownerMessage: communityCopy.onboardingGap.openUnconfirmed(id), discordCode: null } };
 			}
 		}

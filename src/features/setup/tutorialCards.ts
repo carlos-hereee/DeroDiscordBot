@@ -360,8 +360,8 @@ function removeOutcomeEmbed(outcome: RemoveOutcome, label: string, copyConfig: I
 
 // The confirmed half of a Remove. Only a change to the server earns a log line: a refusal and
 // an already empty slot changed nothing.
-async function runRemove(press: ButtonInteraction, guild: Guild, channelKey: TutorialChannelKey, label: string): Promise<RemoveOutcome> {
-	const outcome = await removeNoticeBoardChannel(guild, TUTORIAL_CHANNELS[channelKey], stepIdOf("onboarding", channelKey));
+async function runRemove(press: ButtonInteraction, guild: Guild, channelKey: TutorialChannelKey, label: string, confirmedChannelId: string): Promise<RemoveOutcome> {
+	const outcome = await removeNoticeBoardChannel(guild, TUTORIAL_CHANNELS[channelKey], stepIdOf("onboarding", channelKey), confirmedChannelId);
 	if (outcome === "deleted" || outcome === "released") {
 		const detail = outcome === "deleted" ? setupCopy.adminLog.removedFromCard : setupCopy.adminLog.releasedFromCard;
 		adminLog.emitFor(press, guild.id, "config.change", { subject: setupCopy.adminLog.noticeBoardChannel(label), detail });
@@ -413,7 +413,7 @@ export async function handleRemove(interaction: ButtonInteraction, channelKey: T
 	await press.deferUpdate();
 	try {
 		const label = pack.channelContent.tutorial[channelKey].title;
-		const outcome = await runRemove(press, guild, channelKey, label);
+		const outcome = await runRemove(press, guild, channelKey, label, channelId);
 		await prompt.edit({ embeds: [removeOutcomeEmbed(outcome, label, copyConfig)], components: [] });
 	} catch (error) {
 		console.error(`[tutorial] guild ${guild.id}: removing ${channelKey} from its card failed`, error);

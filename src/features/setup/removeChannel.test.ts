@@ -326,6 +326,18 @@ describe("an empty slot", () => {
 		expect(outcomes).toEqual(["deleted", "gone"]);
 		expect(built.delete).toHaveBeenCalledTimes(1);
 	});
+
+	it("leaves a slot that now holds another channel than the one the admin confirmed", async () => {
+		// The prompt named c-intro; within its minute another admin removed it and added it back.
+		mocks.row.introChannelId = "c-intro-rebuilt";
+		const rebuilt = channel("c-intro-rebuilt");
+
+		await expect(removeNoticeBoardChannel(guild(), "introChannelId", INTRO_STEP, "c-intro")).resolves.toBe("gone");
+
+		expect(rebuilt.delete).not.toHaveBeenCalled();
+		expect(mocks.order).toEqual([]);
+		expect(mocks.row.introChannelId).toBe("c-intro-rebuilt");
+	});
 });
 
 describe("the category tidy", () => {
