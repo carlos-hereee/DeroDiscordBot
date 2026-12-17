@@ -32,7 +32,7 @@ import { guildConfigStore } from "@db/stores/guildConfigStore.js";
 // ── configureOnboarding ──────────────────────────────────────────────
 // What:  the Configure Onboarding flow behind the admin guide's button (2026-10 item
 //        247 Phase 4): check the server can take Onboarding, read what it already
-//        has, draft the questions, show a private review whose controls edit each
+//        has, draft the questions, post a review in 🧭onboarding whose controls edit each
 //        question and each answer (promptEditModal, 2026-10 item 254), and on
 //        Confirm open a confirm modal of the summary whose Submit writes the whole
 //        config in one guild.editOnboarding call (2026-10 item 263 R3-20). It never writes a role to a member (Discord Onboarding does, when the

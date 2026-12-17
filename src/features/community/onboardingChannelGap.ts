@@ -45,7 +45,7 @@ import { MODAL_TIMEOUT_MS, createPendingByMember } from "./pendingByMember.js";
 // What:  the fix for Configure Onboarding's "too few channels everyone can post in"
 //        refusal (2026-11 item 367): one modal lets the owner or an admin open some of the
 //        server's own read only channels to everyone, create new plain channels, or both;
-//        a private review; Confirm writes them, then goes straight into the Onboarding
+//        a review in 🧭onboarding, which every admin can read; Confirm writes them, then goes straight into the Onboarding
 //        draft. The channels it creates are the owner's: nothing stores them, nothing
 //        heals or renames them, and /self-destruct leaves them, because they are never
 //        filed under one of Dero's three managed categories.
