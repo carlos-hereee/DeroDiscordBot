@@ -691,6 +691,22 @@ export const gameRoomsCopy = {
 				on: { label: "On", description: `A lot a player passes on goes to a sealed bid of ${archiveWindowWords(BOT_CONSTANTS.MONOPOLY_AUCTION_ROUND_MS)}.` },
 				off: { label: "Off", description: "A lot a player passes on stays with the bank." },
 			},
+			// Hold'em's speed (2026-12 item 493 Phase 4), on Edit settings before anybody joins: the
+			// creation modal already holds Discord's five. The numbers come from the constants the
+			// table reads, so the promise and the clock cannot disagree. The plan's recommended line,
+			// an owner gate at the release.
+			speed: {
+				label: "Speed",
+				standard: {
+					label: "Standard",
+					description: `Blinds double every ${BOT_CONSTANTS.HOLDEM_BLIND_ESCALATION_HANDS} hands, ${archiveWindowWords(BOT_CONSTANTS.HOLDEM_TURN_TIMEOUT_MS)} a turn.`,
+				},
+				turbo: {
+					label: "Turbo",
+					description: `Blinds double every ${BOT_CONSTANTS.HOLDEM_TURBO_BLIND_ESCALATION_HANDS} hands, ${archiveWindowWords(BOT_CONSTANTS.HOLDEM_TURBO_TURN_TIMEOUT_MS)} a turn.`,
+				},
+				locked: "The speed is set before anybody joins.",
+			},
 			// Every game's Dero voice (2026-10 item 267, decision 10), in place of the voice referee.
 			voice: {
 				label: "Dero voice",
@@ -714,6 +730,7 @@ export const gameRoomsCopy = {
 			watch: { open: "anyone may watch", invite: "invited members watch", none: "no spectators" },
 			voice: (enabled: boolean): string => (enabled ? "Dero voice on" : "Dero voice off"),
 			auctions: (enabled: boolean): string => (enabled ? "auctions on" : "auctions off"),
+			turbo: "Turbo speed",
 			// What a seat stakes, by chipMatch.stakeOf, so every chip card reads its stake one way.
 			stake: (stake: Stake): string => {
 				if (stake.kind === "wager") return `${chipAmount(stake.amount)} wager each`;
@@ -731,7 +748,7 @@ export const gameRoomsCopy = {
 		// A network table's watchers in other servers are its satellites' business, so it keeps
 		// the network default rather than a choice made here.
 		networkWatch: "A table open to the network keeps its own spectators: its players in other servers watch from there.",
-		settingNames: { network: "Open to the network", join: "Who can join", match: "The match", casualBots: "Casual with Dero bots", band: "The rating band", buyIn: "Your buy in", wager: "Your wager", voice: "Dero voice", auctions: "Auctions", watch: "Who may watch" },
+		settingNames: { network: "Open to the network", join: "Who can join", match: "The match", casualBots: "Casual with Dero bots", band: "The rating band", buyIn: "Your buy in", wager: "Your wager", voice: "Dero voice", auctions: "Auctions", watch: "Who may watch", speed: "Speed" },
 		wagerKept: (amount: number | null): string =>
 			amount === null ? "The match plays with no wager until you change it with Edit settings." : `The match plays for a ${chipAmount(amount)} wager until you change it with Edit settings.`,
 		editLabel: "Edit settings",

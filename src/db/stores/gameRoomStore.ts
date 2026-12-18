@@ -1,4 +1,5 @@
 import { GameRoom, type BlackjackLateCharge, type BlackjackStackEntry, type HeldChipCharge, type IGameRoom, type TurnPromptRecord } from "@db/models/GameRoom.js";
+import type { HoldemSpeed } from "@features/games/holdemTable.js";
 import {
 	NON_TERMINAL_ROOM_STATUSES,
 	ROOMS_AWAITING_PLAY,
@@ -63,6 +64,8 @@ interface ICreateGameRoom {
 	// The host's Dero voice (2026-10 item 267), read before referee by roomTypes.refereeOn. A
 	// rematch carries the finished room's choice here.
 	deroVoice?: boolean | null;
+	// A Hold'em rematch carries the finished table's speed (2026-12 item 493 Phase 4).
+	holdemSpeed?: HoldemSpeed | null;
 	// The host controls, carried from the finished room by a rematch in the same
 	// channel, so a member removed from that channel stays removed. A board challenge
 	// sets them on its draft with the card's controls instead.
@@ -160,6 +163,7 @@ export const gameRoomStore = {
 			monopolyAuctions: input.monopolyAuctions ?? false,
 			referee: input.referee ?? null,
 			deroVoice: input.deroVoice ?? null,
+			holdemSpeed: input.holdemSpeed ?? null,
 			ratingBand: input.ratingBand ?? "any",
 			requireApproval: input.requireApproval ?? false,
 			kickedIds: input.kickedIds ?? [],

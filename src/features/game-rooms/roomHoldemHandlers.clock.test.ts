@@ -135,6 +135,24 @@ describe("the turn clock", () => {
 		expect(await sweepAt(1_000)).toEqual({ forced: 1, dealt: 0 });
 	});
 
+	// Turbo (2026-12 item 493 Phase 4): 60 seconds a turn, pinned as a number for the same reason.
+	it("gives a Turbo table's player 1 minute, and leaves a standard table's 3 minutes alone", async () => {
+		expect(BOT_CONSTANTS.HOLDEM_TURBO_TURN_TIMEOUT_MS).toBe(60_000);
+		const turbo = dealtTable();
+		turbo.speed = "turbo";
+		turbo.lastActionAt = NOW - 5 * 60_000;
+		turbo.turnPrompt = { stamp: turbo.lastActionAt, shownAt: NOW - (60_000 - 1_000) };
+		storeMock.findPlayingByGame.mockResolvedValue([makeRoom(turbo)]);
+		expect(await sweepAt(0)).toEqual({ forced: 0, dealt: 0 });
+		expect(await sweepAt(1_000)).toEqual({ forced: 1, dealt: 0 });
+
+		const standard = dealtTable();
+		standard.lastActionAt = NOW - 5 * 60_000;
+		standard.turnPrompt = { stamp: standard.lastActionAt, shownAt: NOW - 61_000 };
+		storeMock.findPlayingByGame.mockResolvedValue([makeRoom(standard)]);
+		expect(await sweepAt(0)).toEqual({ forced: 0, dealt: 0 });
+	});
+
 	it("ignores a prompt the board showed for an earlier state", async () => {
 		const table = dealtTable();
 		table.lastActionAt = NOW - (TURN_MS + 1_000);

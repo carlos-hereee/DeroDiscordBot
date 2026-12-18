@@ -178,6 +178,8 @@ export interface OpenerCardState {
 	monopolyAuctions?: boolean;
 	// The host's Dero voice choice, on every game's card (2026-10 item 267, decision 10).
 	deroVoice?: boolean;
+	// Hold'em only (2026-12 item 493 Phase 4): the speed set on Edit settings; only Turbo is named.
+	holdemSpeed?: string | null;
 	// Terminal states. When any is set the card stops offering controls.
 	cancelled?: boolean;
 	startedChannelId?: string | null;
@@ -311,6 +313,7 @@ function settingsLine(state: OpenerCardState): string {
 	// A network table's watchers in other servers are its satellites' business, so it names none.
 	if (!state.network && state.hostControls) parts.push(summaryWords.watch[state.hostControls.spectatorMode]);
 	if (state.game === "monopoly") parts.push(summaryWords.auctions(state.monopolyAuctions ?? false));
+	if (state.game === "holdem" && state.holdemSpeed === "turbo") parts.push(summaryWords.turbo);
 	parts.push(summaryWords.voice(state.deroVoice ?? false));
 	return `${summaryWords.lead} ${parts.join(" · ")}`;
 }

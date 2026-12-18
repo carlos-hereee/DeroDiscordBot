@@ -18,6 +18,7 @@ import {
 	type SatelliteRoom,
 	type SpectatorMode,
 } from "@features/game-rooms/roomTypes.js";
+import { HOLDEM_SPEEDS, type HoldemSpeed } from "@features/games/holdemTable.js";
 
 /** One buy in paid by each of several members: a ranked pot, or a Hold'em table's held seats. */
 export interface SeatBuyIns {
@@ -159,6 +160,10 @@ export interface IGameRoom {
 	// joiner pays it on Join, so it cannot change once anybody has paid. buyInPaidBy lists the
 	// members whose wallet was charged, the ledger the refunds on decline, removal and cancel read.
 	holdemBuyIn: number | null;
+	// Hold'em only (2026-12 item 493 Phase 4): the speed the host chose on the card's Edit settings
+	// before anybody joined, "turbo" for the faster table, null or "standard" for the standard one.
+	// seedRoom copies it onto the table, and a rematch copies it onto the new row.
+	holdemSpeed: HoldemSpeed | null;
 	buyInPaidBy: string[];
 	// A joiner's buy in between the press and the draft ledger (2026-10 item 278, gap G3): written
 	// BEFORE the wallet is charged, then moved onto buyInPaidBy in one write. Every refund marks the
@@ -359,6 +364,7 @@ const gameRoomSchema = new mongoose.Schema<IGameRoom>(
 			played: { type: Boolean, default: false },
 		},
 		holdemBuyIn: { type: Number, default: null },
+		holdemSpeed: { type: String, enum: [...HOLDEM_SPEEDS, null], default: null },
 		buyInPaidBy: { type: [String], default: [] },
 		buyInCharges: {
 			type: [

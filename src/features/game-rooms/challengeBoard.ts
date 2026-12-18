@@ -15,6 +15,7 @@ import {
 	type ModalSubmitInteraction,
 	type StringSelectMenuInteraction,
 } from "discord.js";
+import { isHoldemSpeed } from "@features/games/holdemTable.js";
 import { gameRoomStore } from "@db/stores/gameRoomStore.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
 import { errorEmbed } from "@utils/embedBuilder.js";
@@ -543,6 +544,7 @@ async function applySettings(interaction: HostPress, room: IGameRoom, wanted: Ch
 		take(await applyDraftSetting(current, "referee", wanted.voice ? "on" : "off"), names.voice);
 	}
 	if (fields.includes("auctions") && (current.monopolyAuctions ?? false) !== wanted.auctions) take(await applyDraftSetting(current, "auctions", wanted.auctions ? "on" : "off"), names.auctions);
+	if (fields.includes("speed") && settingsOfRoom(current).speed !== wanted.speed) take(await applyHoldemSpeed(current, wanted.speed), names.speed);
 
 	// ⑤ Who may watch, last: a network table keeps its own spectators, so only a choice other
 	// than the default it opens with is worth a note there.
@@ -654,6 +656,17 @@ export async function applyDraftSetting(room: IGameRoom, action: DraftSettingAct
 	const patch: Partial<IGameRoom> = {};
 	patch[setting.field] = choice === "on";
 	return { ok: true, room: (await gameRoomStore.update(room.guildId, room.roomId, patch)) ?? room };
+}
+
+/**
+ * Set a Hold'em draft's speed, Standard or Turbo (2026-12 item 493 Phase 4): the one write behind
+ * Edit settings' Speed. Refused for any other game, for a value the field never offers, and once
+ * anybody joined, because a joiner sat down at the speed the card showed them.
+ */
+export async function applyHoldemSpeed(room: IGameRoom, speed: string): Promise<DraftChoice> {
+	if (room.game !== "holdem" || !isHoldemSpeed(speed)) return { ok: false, refusal: gameRoomsCopy.errors.controlRetired };
+	if (hasJoiner(room)) return { ok: false, refusal: gameRoomsCopy.creation.fields.speed.locked };
+	return { ok: true, room: (await gameRoomStore.update(room.guildId, room.roomId, { holdemSpeed: speed })) ?? room };
 }
 
 export async function chooseDraftSetting(interaction: ButtonInteraction, room: IGameRoom, action: DraftSettingAction, choice: string): Promise<void> {
@@ -1637,6 +1650,8 @@ async function takeOverChannel(
 			// them: Dero voice in particular is read off the ROW on every Monopoly move.
 			monopolyAuctions: finished.monopolyAuctions ?? false,
 			deroVoice: refereeOn(finished),
+			// A Turbo Hold'em table rematches at Turbo (2026-12 item 493 Phase 4).
+			holdemSpeed: finished.holdemSpeed ?? null,
 			// And the host controls (2026-10 item 244 Phase 4), above all who was removed:
 			// the rematch plays in the SAME channel, so a member removed from it stays
 			// removed, and a public Hold'em rematch's Buy in refuses them like the first.

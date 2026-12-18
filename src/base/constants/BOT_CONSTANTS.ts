@@ -369,6 +369,12 @@ export const BOT_CONSTANTS = {
 	// pause). 3 minutes is the owner's decision of 2026-10-28 (decision 7 of 2026-10
 	// item 267, three times the 1.7.0 test run's 60 seconds).
 	HOLDEM_TURN_TIMEOUT_MS: 180_000,
+	// A Turbo table's pace (2026-12 item 493 Phase 4, plan A8): the host's opt in faster speed,
+	// chosen per table, which leaves the standard numbers above untouched. Blinds double every 3
+	// hands and each turn has 60 seconds, the plan's recommended values for the owner to confirm.
+	// Read only through holdemTable.escalationHandsFor and turnTimeoutFor, never directly.
+	HOLDEM_TURBO_BLIND_ESCALATION_HANDS: 3,
+	HOLDEM_TURBO_TURN_TIMEOUT_MS: 60_000,
 	// A Blackjack room seat's clock for every betting turn and every action turn (owner
 	// decision 7 of 2026-10 item 267, 3 minutes). A betting turn that runs out bets the
 	// smallest choice and an action turn that runs out stands, so one absent seat never
@@ -1272,6 +1278,26 @@ export const BOT_CONSTANTS = {
 	},
 
 	// The dashboard's meetings and todos routes (2026-11 item 388 Phase 5a).
+	// Tournament Arc posts the platform asks Dero to make in a host's server (2026-12 item 493
+	// Phase 5, POST /api/platform/tournament-announce). The server writes every word; these only
+	// bound what the bot will draw.
+	TOURNAMENT_POSTS: {
+		// The four kinds the server sends, in the order a tournament reaches them.
+		KINDS: ["announce", "remind_24h", "remind_1h", "check_in_open"] as const,
+		// The only origins a post's link button may open (grade R9): the platform's own pages.
+		// A staging or local client origin is added on that bot's host through
+		// PLATFORM_CLIENT_ORIGINS (comma separated, https only), never here.
+		PLATFORM_ORIGINS: ["https://www.companyuno.com", "https://companyuno.com"] as const,
+		// Discord's own limits: a link button's label holds 80 characters and its url 512.
+		BUTTON_LABEL_MAX: 80,
+		URL_MAX: 512,
+		// Generous bounds for the server's finished lines, well under an embed description's 4096.
+		HEADLINE_MAX: 1000,
+		EXTRA_LINE_MAX: 400,
+		TITLE_MAX: 300,
+		TOURNAMENT_UID_MAX: 100,
+	},
+
 	DASHBOARD: {
 		// A Discord user id as the dashboard sends one for a todo's holder: a snowflake is 17 to
 		// 20 digits today, the same shape NETWORK.SERVER_ID_PATTERN and the brain's parser read.

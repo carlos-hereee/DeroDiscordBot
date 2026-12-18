@@ -29,6 +29,13 @@ describe("resolveTerms", () => {
 		expect(resolveTerms(request)).toEqual({ ok: true, terms });
 	});
 
+	it("takes Turbo in any case, adds no speed key for Standard or blank, and refuses any other speed", () => {
+		expect(resolveTerms({ speed: " TURBO " })).toEqual({ ok: true, terms: { maxSeats: 6, startingStack: 1000, smallBlind: 10, bigBlind: 20, speed: "turbo" } });
+		expect(resolveTerms({ speed: "Standard" })).toEqual({ ok: true, terms: { maxSeats: 6, startingStack: 1000, smallBlind: 10, bigBlind: 20 } });
+		expect(resolveTerms({ speed: "" })).toEqual({ ok: true, terms: { maxSeats: 6, startingStack: 1000, smallBlind: 10, bigBlind: 20 } });
+		expect(resolveTerms({ speed: "fast" })).toEqual({ ok: false, reason: "speed_unknown" });
+	});
+
 	it("rounds an odd big blind's half down", () => {
 		expect(resolveTerms({ bigBlind: 25 })).toMatchObject({ ok: true, terms: { smallBlind: 12, bigBlind: 25 } });
 	});
@@ -72,8 +79,17 @@ describe("describeTerms", () => {
 		);
 	});
 
+	it("states a Turbo table's own schedule: blinds every 3 hands and 1 minute a turn (grade R8)", () => {
+		const resolved = resolveTerms({ speed: "turbo" });
+		if (!resolved.ok) throw new Error("expected Turbo to resolve");
+		expect(isStandardTerms(resolved.terms)).toBe(false);
+		expect(describeTerms(resolved.terms)).toBe(
+			"Custom rules: up to 6 players, 1000 chips each, blinds 10 and 20, and the blinds double every 3 hands. Turbo speed: each turn has 1 minute.",
+		);
+	});
+
 	it("names the bound in every refusal, with no dashes", () => {
-		const reasons: TermsRefusal[] = ["not_a_whole_number", "seats_out_of_range", "stack_out_of_range", "big_blind_too_small", "big_blind_too_large"];
+		const reasons: TermsRefusal[] = ["not_a_whole_number", "seats_out_of_range", "stack_out_of_range", "big_blind_too_small", "big_blind_too_large", "speed_unknown"];
 		for (const reason of reasons) {
 			const line = describeTermsRefusal(reason);
 			expect(line.length).toBeGreaterThan(0);

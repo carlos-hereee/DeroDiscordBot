@@ -13,7 +13,7 @@ import {
 	deserializeMatch,
 	battleshipBoardMessage,
 } from "./roomBattleship.js";
-import { createTable as createHoldemTable, joinTable as joinHoldemTable, setBuyIn as setHoldemBuyIn, type HoldemTable, type HoldemTerms } from "@features/games/holdemTable.js";
+import { createTable as createHoldemTable, joinTable as joinHoldemTable, setBuyIn as setHoldemBuyIn, setTableSpeed, type HoldemTable, type HoldemTerms } from "@features/games/holdemTable.js";
 import { refundBuyInCharges, refundClaimedPayers, refundSeatsDirectly, seatsAtClaim, type PaidSeats } from "./holdemDraftBuyIn.js";
 import { isPotGame } from "./chipPot.js";
 import type { HangmanCategory } from "@features/games/hangmanWords.js";
@@ -567,6 +567,9 @@ export async function seedRoom(input: RoomSeedInput): Promise<SeededRoom | null>
 	let holdemDealsAtOpen = false;
 	if (game === "holdem") {
 		const table = createHoldemTable(Date.now(), input.holdemTerms);
+		// The speed the host chose on the card's Edit settings, or kept by a rematch, off the row
+		// (2026-12 item 493 Phase 4). The rules card's speed already rode in on its terms.
+		setTableSpeed(table, room.holdemSpeed);
 		// Whether the table plays for the members' wallet chips (2026-10 item 250 Phase 5),
 		// decided once, so a table never changes what it plays for mid way. A table with a bot
 		// seat plays free, so a bot never pays a member chips it never had.

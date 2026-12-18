@@ -190,7 +190,8 @@ describe("the options", () => {
 
 describe("Edit settings (owner decision 7)", () => {
 	it("shows every field but the match until somebody joins", () => {
-		expect(fieldIds(modalJson("holdem", { kind: "edit", hasJoiner: false }))).toEqual(["join", "watch", "buyIn", "voice"]);
+		// Hold'em's Speed is offered here and only here (2026-12 item 493 Phase 4): its creation modal is full.
+		expect(fieldIds(modalJson("holdem", { kind: "edit", hasJoiner: false }))).toEqual(["join", "watch", "buyIn", "speed", "voice"]);
 		expect(fieldIds(modalJson("monopoly", { kind: "edit", hasJoiner: false }))).toEqual(["join", "watch", "auctions", "voice"]);
 		expect(fieldIds(modalJson("rps", { kind: "edit", hasJoiner: false }))).toEqual(["join", "watch", "opponent", "voice"]);
 	});
@@ -210,6 +211,18 @@ describe("Edit settings (owner decision 7)", () => {
 		expect(fieldOf(json, "buyIn")?.value).toBe("5000");
 		expect(fieldOf(json, "voice")?.options?.find((option) => option.default)?.value).toBe("off");
 		expect(json.title).toBe("Edit your Texas hold em challenge");
+	});
+
+	it("offers Hold'em's Speed as Standard or Turbo, prefilled from the row, and never on the creation modal", () => {
+		expect(fieldIds(modalJson("holdem"))).not.toContain("speed");
+		expect(optionValues(modalJson("holdem", { kind: "edit", hasJoiner: false }), "speed")).toEqual(["standard", "turbo"]);
+		const turbo = settingsOfRoom({ game: "holdem", visibility: "public", holdemSpeed: "turbo" } as unknown as IGameRoom);
+		expect(turbo.speed).toBe("turbo");
+		expect(settingsOfRoom({ game: "holdem", visibility: "public" } as unknown as IGameRoom).speed).toBe("standard");
+		const json = buildSettingsModal(contextFor("holdem"), { customId: "gameroom:editok:room-1", mode: { kind: "edit", hasJoiner: false }, values: turbo }).modal.toJSON() as unknown as ModalJson;
+		expect(fieldOf(json, "speed")?.options?.find((option) => option.default)?.value).toBe("turbo");
+		// A held line on Edit settings gives Dero voice's place first, never Speed's.
+		expect(fieldIds(modalJson("holdem", { kind: "edit", hasJoiner: false }, {}, "held"))).toEqual(["join", "watch", "buyIn", "speed"]);
 	});
 
 	it("reads a casual draft's match back, with or without its bots", () => {
@@ -266,5 +279,13 @@ describe("reading a Submit back", () => {
 		expect(settingWrites("match")).toEqual(["casual", "botSeats", "ratingBand"]);
 		expect(settingWrites("auctions")).toEqual(["monopolyAuctions"]);
 		expect(settingWrites("voice")).toEqual(["deroVoice"]);
+		expect(settingWrites("speed")).toEqual(["holdemSpeed"]);
+	});
+
+	it("reads Hold'em's Speed back, and keeps Standard for a value it never offers", () => {
+		const context = contextFor("holdem");
+		const fields = ["join", "watch", "buyIn", "speed", "voice"] as const;
+		expect(readSettingsAnswers(submitOf({ speed: "turbo" }), context, fields, defaultSettings(context)).speed).toBe("turbo");
+		expect(readSettingsAnswers(submitOf({ speed: "warp" }), context, fields, defaultSettings(context)).speed).toBe("standard");
 	});
 });

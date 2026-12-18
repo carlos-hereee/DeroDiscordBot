@@ -15,6 +15,7 @@ import {
 	withdrawLateSeat,
 	handInProgress,
 	clockStartOf,
+	turnTimeoutFor,
 	presentPlayers,
 	placements,
 	startingStackOf,
@@ -362,7 +363,7 @@ function clockLine(table: HoldemTable): string | null {
 	const start = clockStartOf(table);
 	if (handInProgress(table)) {
 		const acting = whoActs(table);
-		return acting ? gameRoomsCopy.holdem.turnClockLine(acting, start + BOT_CONSTANTS.HOLDEM_TURN_TIMEOUT_MS) : null;
+		return acting ? gameRoomsCopy.holdem.turnClockLine(acting, start + turnTimeoutFor(table)) : null;
 	}
 	if (!canDealItself(table)) return gameRoomsCopy.holdem.nextHandWaitingLine;
 	return gameRoomsCopy.holdem.nextHandLine(start + BOT_CONSTANTS.HOLDEM_NEXT_HAND_DELAY_MS);
@@ -1428,14 +1429,14 @@ async function runHoldemClockSweep(client: Client, now: Date): Promise<HoldemClo
 	return { forced, dealt };
 }
 
-// The player on the clock has used their HOLDEM_TURN_TIMEOUT_MS: check for them when
+// The player on the clock has used their turn (turnTimeoutFor: 3 minutes, 1 minute at Turbo): check for them when
 // checking is free, fold otherwise, and sit the seat out on its second timeout in a
 // row. Answers whether a forced action landed.
 async function forceFoldIfDue(client: Client, room: IGameRoom, table: HoldemTable, now: Date): Promise<boolean> {
 	if (!whoActs(table)) return false;
 	// Never while the board draws, and every held millisecond is added back (the
 	// drawing pause), so a slow render never costs a player their turn.
-	if (!isClockExpired(roomDrawingKey(room), clockStartOf(table), BOT_CONSTANTS.HOLDEM_TURN_TIMEOUT_MS, now.getTime())) return false;
+	if (!isClockExpired(roomDrawingKey(room), clockStartOf(table), turnTimeoutFor(table), now.getTime())) return false;
 
 	// Captured BEFORE forceFold, which stamps a new one through `act`.
 	const readAt = table.lastActionAt;
@@ -1537,7 +1538,7 @@ export const holdemTurnAdapter: TurnAdapter = {
 
 /**
  * Hold'em's turn clock (2026-10 item 267): the seat to act, from when the board showed the turn
- * (clockStartOf) plus HOLDEM_TURN_TIMEOUT_MS and every drawing hold, the deadline the board's
+ * (clockStartOf) plus the table's turnTimeoutFor and every drawing hold, the deadline the board's
  * countdown line and the clock sweep both read. Its end is forceFoldIfDue, the sweep's own.
  */
 export const holdemTurnClock: TurnClockGame = {
@@ -1547,7 +1548,7 @@ export const holdemTurnClock: TurnClockGame = {
 		const memberId = holdemTurnAdapter.whoseTurn(room);
 		const fingerprint = holdemTurnAdapter.fingerprintOf(room);
 		if (!table || !memberId || !fingerprint) return null;
-		return { memberId, fingerprint, deadline: pausedDeadline(roomDrawingKey(room), clockStartOf(table), BOT_CONSTANTS.HOLDEM_TURN_TIMEOUT_MS, now) };
+		return { memberId, fingerprint, deadline: pausedDeadline(roomDrawingKey(room), clockStartOf(table), turnTimeoutFor(table), now) };
 	},
 	async expire(client, room, now) {
 		const table = tableOf(room);

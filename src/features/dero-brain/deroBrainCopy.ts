@@ -26,8 +26,18 @@ export interface TermsBounds {
 	stackToBigBlind: number;
 }
 
-const rulesSentence = (label: string, terms: HoldemTerms, everyHands: number): string =>
-	`${label}: up to ${terms.maxSeats} players, ${terms.startingStack} chips each, blinds ${terms.smallBlind} and ${terms.bigBlind}, and the blinds double every ${everyHands} hands.`;
+// The table's pace, passed in by holdemTerms so the numbers live only in BOT_CONSTANTS: how
+// often the blinds double, and at Turbo the minutes each turn gets (null at the standard speed).
+export interface TermsPace {
+	everyHands: number;
+	turboTurnMinutes: number | null;
+}
+
+const minutesWord = (minutes: number): string => (minutes === 1 ? "1 minute" : `${minutes} minutes`);
+
+const rulesSentence = (label: string, terms: HoldemTerms, pace: TermsPace): string =>
+	`${label}: up to ${terms.maxSeats} players, ${terms.startingStack} chips each, blinds ${terms.smallBlind} and ${terms.bigBlind}, and the blinds double every ${pace.everyHands} hands.` +
+	(pace.turboTurnMinutes === null ? "" : ` Turbo speed: each turn has ${minutesWord(pace.turboTurnMinutes)}.`);
 
 // How a hand's category reads after "wins 300", so speech never says "with pair".
 const HAND_PHRASES: Record<HandCategory, string> = {
@@ -130,8 +140,8 @@ export const deroBrainCopy = {
 
 	// ── the hold em rules card (open_holdem) ──
 	holdem: {
-		standardRules: (terms: HoldemTerms, everyHands: number): string => rulesSentence("Standard rules", terms, everyHands),
-		customRules: (terms: HoldemTerms, everyHands: number): string => rulesSentence("Custom rules", terms, everyHands),
+		standardRules: (terms: HoldemTerms, pace: TermsPace): string => rulesSentence("Standard rules", terms, pace),
+		customRules: (terms: HoldemTerms, pace: TermsPace): string => rulesSentence("Custom rules", terms, pace),
 		termsRefused: {
 			not_a_whole_number: (_bounds: TermsBounds): string => "Seats, the starting stack and the big blind must each be a whole number.",
 			seats_out_of_range: (b: TermsBounds): string => `A table seats ${b.minSeats} to ${b.maxSeats} players.`,
@@ -139,12 +149,13 @@ export const deroBrainCopy = {
 			big_blind_too_small: (b: TermsBounds): string => `The big blind must be at least ${b.minBigBlind}.`,
 			big_blind_too_large: (b: TermsBounds): string =>
 				`The big blind can be at most ${b.stackToBigBlind === 10 ? "a tenth" : `1 in ${b.stackToBigBlind}`} of the starting stack. Name a smaller big blind or a bigger stack.`,
+			speed_unknown: (_bounds: TermsBounds): string => "Speed is Standard or Turbo.",
 		},
 
 		cardTitle: "🃏 A Texas Hold'em table",
 		chipsLine: "Chips exist only for this table and vanish when it ends.",
 		pickLine:
-			"Open a public table anyone can join, or pick who to invite below and open an invite only table. Change rules sets your own seats, stack and big blind.",
+			"Open a public table anyone can join, or pick who to invite below and open an invite only table. Change rules sets your own seats, stack, big blind and speed.",
 		invited: (userIds: string[]): string => `Invited: ${userIds.map((id) => `<@${id}>`).join(", ")}`,
 		nobodyInvited: "Nobody is invited yet. An invite only table needs at least one member picked below.",
 		expires: (unixSeconds: number): string => `This card expires <t:${unixSeconds}:R>.`,
@@ -161,6 +172,10 @@ export const deroBrainCopy = {
 		seatsLabel: (min: number, max: number): string => `Seats (${min} to ${max})`,
 		stackLabel: (min: number, max: number): string => `Starting stack (${min} to ${max})`,
 		bigBlindLabel: (min: number): string => `Big blind (${min} up to a tenth of the stack)`,
+		// The plan's recommended line (2026-12 item 493, OWNER ITEMS), an owner gate at the release.
+		speedLabel: "Speed: Standard or Turbo",
+		speedPlaceholder: (everyHands: number, turnMinutes: number): string =>
+			`Turbo doubles the blinds every ${everyHands} hands and gives each turn ${minutesWord(turnMinutes)}.`,
 
 		expired: "This table request has expired. Ask Dero again for a new one.",
 		notYours: "Only the member who asked for this table can use this card.",

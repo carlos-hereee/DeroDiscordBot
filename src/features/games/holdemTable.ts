@@ -106,6 +106,11 @@ export interface HoldemTable {
 	// both are optional and every reader goes through startingStackOf and seatCapOf.
 	startingStack?: number;
 	maxSeats?: number;
+	// "turbo" on a table the host opened at Turbo speed (2026-12 item 493 Phase 4): faster
+	// blinds and a shorter turn clock. ABSENT on every standard table and every row stored
+	// before speeds existed, so a standard table stays key for key what it was; every reader
+	// goes through escalationHandsFor and turnTimeoutFor.
+	speed?: "turbo";
 	// Present when the table plays for the members' wallet chips (2026-10 item 250 Phase
 	// 5), which holdemChips pays back into each member's global wallet. Absent on a free
 	// play table and on every row stored before chips existed.
@@ -153,7 +158,31 @@ export interface HoldemTerms {
 	maxSeats: number;
 	smallBlind: number;
 	bigBlind: number;
+	// Present only when the host chose Turbo; absent is the standard speed (grade R21).
+	speed?: HoldemSpeed;
 }
+
+/** A table's pace: Standard keeps the owner's numbers, Turbo is the opt in faster table. */
+export const HOLDEM_SPEEDS = ["standard", "turbo"] as const;
+export type HoldemSpeed = (typeof HOLDEM_SPEEDS)[number];
+
+export const isHoldemSpeed = (value: unknown): value is HoldemSpeed => (HOLDEM_SPEEDS as readonly unknown[]).includes(value);
+
+/** Mark a table Turbo, or leave it standard: the key is only ever ADDED, for Turbo alone. */
+export function setTableSpeed(table: HoldemTable, speed: HoldemSpeed | null | undefined): void {
+	if (speed === "turbo") table.speed = "turbo";
+}
+
+/** The speed a set of terms or a table plays at; absent reads as standard. */
+export const speedOf = (source: Pick<HoldemTable, "speed"> | Pick<HoldemTerms, "speed">): HoldemSpeed => (source.speed === "turbo" ? "turbo" : "standard");
+
+/** How many hands pass before the blinds double at this table's speed. */
+export const escalationHandsFor = (source: Pick<HoldemTable, "speed"> | Pick<HoldemTerms, "speed">): number =>
+	speedOf(source) === "turbo" ? BOT_CONSTANTS.HOLDEM_TURBO_BLIND_ESCALATION_HANDS : BOT_CONSTANTS.HOLDEM_BLIND_ESCALATION_HANDS;
+
+/** How long a player at this table has to act before the clock acts for them. */
+export const turnTimeoutFor = (table: Pick<HoldemTable, "speed">): number =>
+	speedOf(table) === "turbo" ? BOT_CONSTANTS.HOLDEM_TURBO_TURN_TIMEOUT_MS : BOT_CONSTANTS.HOLDEM_TURN_TIMEOUT_MS;
 
 const seatOf = (table: HoldemTable, userId: string): TableSeat | undefined =>
 	table.seats.find((seat) => seat.userId === userId);
@@ -185,6 +214,7 @@ export function createTable(now = Date.now(), terms?: HoldemTerms): HoldemTable 
 	table.maxSeats = terms.maxSeats;
 	table.smallBlind = terms.smallBlind;
 	table.bigBlind = terms.bigBlind;
+	setTableSpeed(table, terms.speed);
 	return table;
 }
 
@@ -370,8 +400,8 @@ export function dealHand(table: HoldemTable, rng: () => number = Math.random): A
 	}
 
 	// Blinds escalate BEFORE the hand they apply to, so hand 7 is the first at the
-	// higher level when the pace is 6.
-	if (table.handNumber > 1 && (table.handNumber - 1) % BOT_CONSTANTS.HOLDEM_BLIND_ESCALATION_HANDS === 0) {
+	// higher level when the pace is 6 (hand 4 at Turbo's 3).
+	if (table.handNumber > 1 && (table.handNumber - 1) % escalationHandsFor(table) === 0) {
 		table.smallBlind *= 2;
 		table.bigBlind *= 2;
 	}

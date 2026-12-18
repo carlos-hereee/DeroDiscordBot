@@ -196,7 +196,28 @@ describe("Change rules", () => {
 		const built = interaction.showModal.mock.calls[0][0] as { toJSON(): { custom_id: string; components: { components: { value?: string }[] }[] } };
 		const json = built.toJSON();
 		expect(json.custom_id).toBe(`dero_holdem:rules:${request.id}`);
-		expect(json.components.map((row) => row.components[0].value)).toEqual(["6", "1000", "20"]);
+		expect(json.components.map((row) => row.components[0].value)).toEqual(["6", "1000", "20", "Standard"]);
+	});
+
+	it("sets Turbo from the Speed field, and the table it opens carries it (2026-12 item 493 Phase 4)", async () => {
+		const { deps } = fakeDeps();
+		const request = newRequest(STANDARD_HOLDEM_TERMS);
+		const interaction = modal(request.id, { seats: "2", stack: "", bigBlind: "", speed: "turbo" });
+		await handleRulesCardModal(interaction, deps);
+		expect(getHoldemRequest(request.id, NOW)?.terms).toEqual({ maxSeats: 2, startingStack: 1000, smallBlind: 10, bigBlind: 20, speed: "turbo" });
+		expect(description(interaction.update.mock.calls[0][0] as never)).toContain("the blinds double every 3 hands. Turbo speed: each turn has 1 minute.");
+		const open = button("public", request.id);
+		await handleRulesCardButton(open, deps);
+		expect(deps.openRoom).toHaveBeenCalledWith(expect.objectContaining({ holdemTerms: expect.objectContaining({ speed: "turbo" }) }));
+	});
+
+	it("refuses a speed that is neither Standard nor Turbo", async () => {
+		const { deps } = fakeDeps();
+		const request = newRequest(STANDARD_HOLDEM_TERMS);
+		const interaction = modal(request.id, { seats: "", stack: "", bigBlind: "", speed: "fast" });
+		await handleRulesCardModal(interaction, deps);
+		expect(replyLine(interaction.reply)).toBe("Speed is Standard or Turbo.");
+		expect(getHoldemRequest(request.id, NOW)?.terms).toEqual(STANDARD_HOLDEM_TERMS);
 	});
 
 	it("checks the typed terms and redraws the card with them", async () => {

@@ -10,6 +10,9 @@ import {
 	seatCapOf,
 	setBuyIn,
 	startingStackOf,
+	escalationHandsFor,
+	turnTimeoutFor,
+	setTableSpeed,
 	type HoldemTable,
 	type HoldemTerms,
 } from "./holdemTable.js";
@@ -117,6 +120,53 @@ describe("a table opened with terms", () => {
 		expect([table.smallBlind, table.bigBlind]).toEqual([100, 200]);
 		dealHand(table, seededRng(99));
 		expect([table.smallBlind, table.bigBlind]).toEqual([200, 400]);
+	});
+});
+
+// ── speed (2026-12 item 493 Phase 4, grade R21) ───────────────────────
+// Literal numbers again: Standard is the owner's 6 hands and 3 minutes, Turbo the plan's 3 and 60.
+describe("a Turbo table", () => {
+	const dealUntilHand = (table: HoldemTable, hand: number) => {
+		while (table.handNumber < hand) dealHand(table, seededRng(table.handNumber + 1));
+	};
+
+	it("keeps the standard pace on a table with no speed: blinds double from hand 7, 3 minutes a turn", () => {
+		const table = createTable(5);
+		expect(table).not.toHaveProperty("speed");
+		expect(escalationHandsFor(table)).toBe(6);
+		expect(turnTimeoutFor(table)).toBe(180_000);
+		joinTable(table, "a", "A");
+		joinTable(table, "b", "B");
+		table.status = "playing";
+		dealUntilHand(table, 6);
+		expect([table.smallBlind, table.bigBlind]).toEqual([10, 20]);
+		dealUntilHand(table, 7);
+		expect([table.smallBlind, table.bigBlind]).toEqual([20, 40]);
+	});
+
+	it("doubles the blinds every 3 hands and gives 60 seconds a turn", () => {
+		const table = createTable(5);
+		setTableSpeed(table, "turbo");
+		expect(escalationHandsFor(table)).toBe(3);
+		expect(turnTimeoutFor(table)).toBe(60_000);
+		joinTable(table, "a", "A");
+		joinTable(table, "b", "B");
+		table.status = "playing";
+		dealUntilHand(table, 3);
+		expect([table.smallBlind, table.bigBlind]).toEqual([10, 20]);
+		dealUntilHand(table, 4);
+		expect([table.smallBlind, table.bigBlind]).toEqual([20, 40]);
+		dealUntilHand(table, 7);
+		expect([table.smallBlind, table.bigBlind]).toEqual([40, 80]);
+	});
+
+	it("rides in on terms, and a standard speed adds no key", () => {
+		expect(createTable(5, { ...OWNER_TERMS, speed: "turbo" }).speed).toBe("turbo");
+		expect(createTable(5, { ...OWNER_TERMS, speed: "standard" })).not.toHaveProperty("speed");
+		const table = createTable(5);
+		setTableSpeed(table, "standard");
+		setTableSpeed(table, null);
+		expect(table).not.toHaveProperty("speed");
 	});
 });
 

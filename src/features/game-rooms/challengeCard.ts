@@ -126,6 +126,7 @@ export function cardStateFor(room: IGameRoom, overrides: Partial<OpenerCardState
 		pool: room.spectatorIds ?? [],
 		monopolyAuctions: room.monopolyAuctions ?? false,
 		deroVoice: refereeOn(room),
+		holdemSpeed: room.holdemSpeed ?? null,
 		// A table the host opened to the network (2026-10 item 244 Phase 5b), off the row.
 		network: room.network ?? false,
 		// The host's say over who joins (2026-10 item 244 Phase 4), off the draft row.

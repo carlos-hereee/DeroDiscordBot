@@ -17,6 +17,7 @@ import {
 	type StringSelectMenuInteraction,
 } from "discord.js";
 import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
+import { speedOf } from "@features/games/holdemTable.js";
 import { BOT_LOG_EVENTS } from "@base/constants/BOT_LOG_EVENTS.js";
 import type { IDeroVoiceConfig } from "@db/models/DeroVoiceConfig.js";
 import { resolveDeroVoiceId } from "@features/voice/deroVoiceId.js";
@@ -76,9 +77,11 @@ type CardAction = "public" | "invite" | "rules" | "cancel";
 const CARD_ACTIONS: readonly CardAction[] = ["public", "invite", "rules", "cancel"];
 const PICKER_ACTION = "invitees";
 
-const MODAL_FIELD = { seats: "seats", stack: "stack", bigBlind: "bigBlind" } as const;
+const MODAL_FIELD = { seats: "seats", stack: "stack", bigBlind: "bigBlind", speed: "speed" } as const;
 // Long enough for the largest stack (1000000), short enough to stop a paste.
 const MODAL_FIELD_MAX_LENGTH = 7;
+// "Standard", the longer of the two speeds.
+const SPEED_FIELD_MAX_LENGTH = 8;
 const MS_PER_SECOND = 1000;
 
 const cardCopy = deroBrainCopy.holdem;
@@ -400,6 +403,18 @@ function rulesModal(request: HoldemRequest): ModalBuilder {
 			field(MODAL_FIELD.seats, cardCopy.seatsLabel(BOT_CONSTANTS.HOLDEM_MIN_SEATS, BOT_CONSTANTS.HOLDEM_MAX_SEATS), request.terms.maxSeats),
 			field(MODAL_FIELD.stack, cardCopy.stackLabel(BOT_CONSTANTS.HOLDEM_TERMS_MIN_STACK, BOT_CONSTANTS.HOLDEM_TERMS_MAX_STACK), request.terms.startingStack),
 			field(MODAL_FIELD.bigBlind, cardCopy.bigBlindLabel(BOT_CONSTANTS.HOLDEM_TERMS_MIN_BIG_BLIND), request.terms.bigBlind),
+			// The speed is typed like the other terms (Standard or Turbo, blank is Standard), so the
+			// modal keeps one shape and resolveTerms checks it with the rest (2026-12 item 493 Phase 4).
+			new ActionRowBuilder<TextInputBuilder>().addComponents(
+				new TextInputBuilder()
+					.setCustomId(MODAL_FIELD.speed)
+					.setLabel(cardCopy.speedLabel)
+					.setStyle(TextInputStyle.Short)
+					.setRequired(false)
+					.setMaxLength(SPEED_FIELD_MAX_LENGTH)
+					.setPlaceholder(cardCopy.speedPlaceholder(BOT_CONSTANTS.HOLDEM_TURBO_BLIND_ESCALATION_HANDS, BOT_CONSTANTS.HOLDEM_TURBO_TURN_TIMEOUT_MS / 60_000))
+					.setValue(speedOf(request.terms) === "turbo" ? "Turbo" : "Standard"),
+			),
 		);
 }
 
@@ -411,13 +426,24 @@ function readTerm(raw: string): number | undefined {
 	return /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
 }
 
-/** The three typed terms from a Change rules submit. */
+/** The four typed terms from a Change rules submit. */
 export function readModalTerms(interaction: Pick<ModalSubmitInteraction, "fields">): HoldemTermsRequest {
 	return {
 		maxSeats: readTerm(interaction.fields.getTextInputValue(MODAL_FIELD.seats)),
 		startingStack: readTerm(interaction.fields.getTextInputValue(MODAL_FIELD.stack)),
 		bigBlind: readTerm(interaction.fields.getTextInputValue(MODAL_FIELD.bigBlind)),
+		speed: readSpeed(interaction),
 	};
+}
+
+// A modal posted before the speed field has none: getTextInputValue throws for a missing
+// field, which reads as the standard speed rather than failing the whole submit.
+function readSpeed(interaction: Pick<ModalSubmitInteraction, "fields">): string | undefined {
+	try {
+		return interaction.fields.getTextInputValue(MODAL_FIELD.speed);
+	} catch {
+		return undefined;
+	}
 }
 
 // ── handlers ──

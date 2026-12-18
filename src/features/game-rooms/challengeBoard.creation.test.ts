@@ -342,7 +342,7 @@ describe("Edit settings", () => {
 	it("shows every field but the match until somebody joins, and only the three a joiner leaves after", async () => {
 		const before = pressOf();
 		await openSettingsEditor(before, makeRoom({ visibility: "public", boardMessageId: "card-1" }));
-		expect(fieldsShown(before)).toEqual(["join", "watch", "buyIn", "voice"]);
+		expect(fieldsShown(before)).toEqual(["join", "watch", "buyIn", "speed", "voice"]);
 
 		const after = pressOf();
 		await openSettingsEditor(after, makeRoom({ visibility: "public", boardMessageId: "card-1", spectatorIds: ["joiner-2"] }));
@@ -357,6 +357,17 @@ describe("Edit settings", () => {
 		expect(patches()).toContainEqual({ spectatorMode: "none" });
 		expect(patches()).toContainEqual({ deroVoice: true });
 		expect(patches().some((patch) => "visibility" in patch)).toBe(false);
+	});
+
+	it("sets Hold'em's Turbo speed before anybody joins, and never after (2026-12 item 493 Phase 4)", async () => {
+		row = makeRoom({ visibility: "public", boardMessageId: "card-1" });
+		await confirmSettingsEdit(submitOf("gameroom:editok:room-1", { join: "public", watch: "open", buyIn: "", speed: "turbo", voice: "on" }), row);
+		expect(patches()).toContainEqual({ holdemSpeed: "turbo" });
+
+		mocks.store.update.mockClear();
+		row = makeRoom({ visibility: "public", boardMessageId: "card-1", spectatorIds: ["joiner-2"] });
+		await confirmSettingsEdit(submitOf("gameroom:editok:room-1", { watch: "open", speed: "turbo", voice: "on" }), row);
+		expect(patches().some((patch) => "holdemSpeed" in patch)).toBe(false);
 	});
 
 	it("changes who can join and the buy in before anybody joins, through the same functions", async () => {

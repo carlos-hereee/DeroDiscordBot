@@ -98,6 +98,16 @@ describe("a natural heads up finish", () => {
 		expect(postMock).toHaveBeenCalledWith(TOURNAMENT_MATCH_RESULT_PATH, { winnerDiscordId: B, loserDiscordId: A, gameRoomId: "room-1" });
 	});
 
+	// 2026-12 item 493 Phase 4: a Turbo table is still a bracket table, so its finish still reports.
+	it("posts a Turbo table's natural finish the same way", async () => {
+		const table = dealtTable([A, B]);
+		table.speed = "turbo";
+		await handleLeaveTable(makeInteraction(A), makeRoom(table, { holdemSpeed: "turbo" }));
+		await settle();
+
+		expect(postMock).toHaveBeenCalledWith(TOURNAMENT_MATCH_RESULT_PATH, { winnerDiscordId: B, loserDiscordId: A, gameRoomId: "room-1" });
+	});
+
 	it("posts a player's own confirmed Forfeit, the voluntary leave roomDeparture passes through", async () => {
 		await expect(removeFromTable(makeInteraction(A).client, makeRoom(dealtTable([A, B])), A, A, { reportsTournament: true })).resolves.toBe("removed");
 		await settle();

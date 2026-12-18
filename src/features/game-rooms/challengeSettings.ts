@@ -9,6 +9,7 @@ import { maxBotSeats, takesBots } from "./botSeat.js";
 import { effectiveSpectatorMode } from "./roomPermissions.js";
 import { SPECTATOR_MODES, isBuyInGame, refereeOn, type ChallengeReach, type GameSlug, type RatingBand, type SpectatorMode } from "./roomTypes.js";
 import { stakeKindOf } from "./chipMatch.js";
+import { HOLDEM_SPEEDS, type HoldemSpeed } from "@features/games/holdemTable.js";
 
 // ── challengeSettings ────────────────────────────────────────────────
 // What:  the one creation modal every game starts from (2026-10 item 263 Phase 2a, R3-13):
@@ -31,7 +32,7 @@ export type SettingsGame = (typeof SETTINGS_GAMES)[number];
 export const isSettingsGame = (game: string): game is SettingsGame => (SETTINGS_GAMES as readonly string[]).includes(game);
 
 /** One setting of the creation modal; its name is also its field id on the modal. */
-export type SettingField = "join" | "watch" | "match" | "buyIn" | "wager" | "auctions" | "voice" | "opponent";
+export type SettingField = "join" | "watch" | "match" | "buyIn" | "wager" | "auctions" | "voice" | "opponent" | "speed";
 
 /**
  * Each game's fields, in the order the modal shows them (owner decision 6, Round 3 decision
@@ -45,7 +46,9 @@ export type SettingField = "join" | "watch" | "match" | "buyIn" | "wager" | "auc
  * play. Every game ends with Dero voice (2026-10 item 267, decision 10), which took the place
  * of Hold'em's Referee and of the referee choice inside Monopoly's old Table options, so no
  * game grew past five. Five at most, Discord's ceiling for one modal, which the creation modal
- * test counts per game.
+ * test counts per game. Hold'em's Speed (2026-12 item 493 Phase 4) is the one field kept off the
+ * creation modal (FieldSpec.onCreate), because Hold'em's five are full: a host picks Turbo on Edit
+ * settings before anybody joins, where The match no longer takes a place.
  */
 export const GAME_SETTING_FIELDS: Record<SettingsGame, readonly SettingField[]> = {
 	coinflip: ["join", "watch", "opponent", "voice"],
@@ -54,7 +57,7 @@ export const GAME_SETTING_FIELDS: Record<SettingsGame, readonly SettingField[]> 
 	hangman: ["join", "watch", "voice"],
 	blackjack: ["join", "watch", "match", "buyIn", "voice"],
 	battleship: ["join", "watch", "match", "wager", "voice"],
-	holdem: ["join", "watch", "match", "buyIn", "voice"],
+	holdem: ["join", "watch", "match", "buyIn", "speed", "voice"],
 	monopoly: ["join", "watch", "match", "auctions", "voice"],
 };
 
@@ -84,6 +87,8 @@ export interface ChallengeSettings {
 	voice: boolean;
 	auctions: boolean;
 	opponent: OpponentChoice;
+	// Hold'em's speed, stored on the row as holdemSpeed.
+	speed: HoldemSpeed;
 }
 
 /** What the modal's options depend on: the game, the server's challenge reach and bot switch, and whether 🏆rated-challenges exists. */
@@ -106,6 +111,8 @@ interface FieldSpec {
 	onEdit: boolean;
 	// Owner decision 7: once somebody joined, only Who may watch, Auctions and Dero voice remain.
 	afterJoiner: boolean;
+	// False for a field only Edit settings offers (Hold'em's Speed); absent offers it on creation too.
+	onCreate?: boolean;
 	build: (context: SettingsContext, values: ChallengeSettings) => ModalField;
 }
 
@@ -264,6 +271,19 @@ const FIELD_SPECS: Record<SettingField, FieldSpec> = {
 			value: values.voice ? SWITCH_VALUES.on : SWITCH_VALUES.off,
 		}),
 	},
+	speed: {
+		writes: ["holdemSpeed"],
+		onEdit: true,
+		afterJoiner: false,
+		onCreate: false,
+		build: (_context, values) => ({
+			kind: "select",
+			id: "speed",
+			label: words.fields.speed.label,
+			options: HOLDEM_SPEEDS.map((speed) => option(speed, words.fields.speed[speed])),
+			value: values.speed,
+		}),
+	},
 	opponent: {
 		writes: [],
 		onEdit: true,
@@ -299,6 +319,7 @@ export function defaultSettings(context: SettingsContext): ChallengeSettings {
 		voice: context.game === "holdem",
 		auctions: false,
 		opponent: "anyone",
+		speed: "standard",
 	};
 }
 
@@ -315,6 +336,7 @@ export function settingsOfRoom(room: IGameRoom): ChallengeSettings {
 		voice: refereeOn(room),
 		auctions: room.monopolyAuctions ?? false,
 		opponent: "anyone",
+		speed: room.holdemSpeed === "turbo" ? "turbo" : "standard",
 	};
 }
 
@@ -343,8 +365,8 @@ export function bandOfMatch(match: MatchChoice): RatingBand | null {
  */
 export function settingFieldsFor(game: SettingsGame, mode: SettingsMode): SettingField[] {
 	return GAME_SETTING_FIELDS[game].filter((field) => {
-		if (mode.kind === "create") return true;
 		const spec = FIELD_SPECS[field];
+		if (mode.kind === "create") return spec.onCreate !== false;
 		return spec.onEdit && (!mode.hasJoiner || spec.afterJoiner);
 	});
 }
@@ -449,5 +471,7 @@ export function readSettingsAnswers(interaction: ModalSubmitInteraction, context
 	if (auctions !== null) read.auctions = auctions;
 	const opponent = answers.opponent ?? "";
 	if (isOneOf(OPPONENT_CHOICES, opponent)) read.opponent = opponent;
+	const speed = answers.speed ?? "";
+	if (isOneOf(HOLDEM_SPEEDS, speed)) read.speed = speed;
 	return read;
 }

@@ -257,6 +257,25 @@ describe("RoomProvisioner.open for a challenge card's table", () => {
 		expect(dealMock).not.toHaveBeenCalled();
 	});
 
+	// 2026-12 item 493 Phase 4: the speed the host chose on Edit settings rides the row onto the table.
+	it("opens a heads up free table at the row's Turbo speed, and takes no chips for it", async () => {
+		storeMock.create.mockResolvedValue({ roomId: "room-1", guildId: "guild-1", holdemSpeed: "turbo" });
+		const { guild } = makeGuild();
+
+		await RoomProvisioner.open(input(guild, { draftSeats: { buyIn: 1_000, userIds: ["host-1", "a"], charged: false } }));
+
+		expect(storedTable()).toMatchObject({ speed: "turbo", seats: [expect.objectContaining({ userId: "host-1" }), expect.objectContaining({ userId: "a" })] });
+		expect(storedTable()).not.toHaveProperty("chips");
+		expect(chipWalletStore.debit).not.toHaveBeenCalled();
+		expect(chipWalletStore.credit).not.toHaveBeenCalled();
+	});
+
+	it("opens a standard table, with no speed key, from a row with no speed", async () => {
+		const { guild } = makeGuild();
+		await RoomProvisioner.open(input(guild, { draftSeats: { buyIn: 1_000, userIds: ["host-1", "a"], charged: false } }));
+		expect(storedTable()).not.toHaveProperty("speed");
+	});
+
 	it("keeps the rules card's joining table, which deals nothing at open", async () => {
 		const { guild } = makeGuild();
 

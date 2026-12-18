@@ -16,6 +16,7 @@ import { createAutoHealRouter } from "./routes/autoHeal.routes.js";
 import { createPairingRouter } from "./routes/pairing.routes.js";
 import { createPlatformAnalyticsRouter } from "./routes/platformAnalytics.routes.js";
 import { createTournamentEligibilityRouter } from "./routes/tournamentEligibility.routes.js";
+import { createTournamentAnnounceRouter } from "./routes/tournamentAnnounce.routes.js";
 import { createGameRoomsRouter } from "./routes/gameRooms.routes.js";
 import { createStreamerRouter } from "./routes/streamer.routes.js";
 import { createCreatorLabRouter } from "./routes/creatorLab.routes.js";
@@ -159,6 +160,10 @@ export function startApiServer(client: Client): Server {
 	// no ?guildId= because the answer belongs to a person, and off ROK_BOT_PATH_PREFIXES for the same
 	// reason. The client rides in to read the member's server tag fresh.
 	app.use("/api/platform/tournament-eligibility", createTournamentEligibilityRouter(client));
+	// /api/platform/tournament-announce, a Tournament Arc announcement or reminder in the host's own
+	// server (2026-12 item 493 Phase 5). Server initiated, the guild in the signed body (the app's
+	// linked guild, chosen by the server), and off ROK_BOT_PATH_PREFIXES like its siblings.
+	app.use("/api/platform/tournament-announce", createTournamentAnnounceRouter(client));
 	// /api/creator-lab, Dero: Creator Lab's link code redeem and analysis DM (2026-11 item 283
 	// Phase 4). Server initiated like render analytics, with no ?guildId= because a Creator Lab link
 	// belongs to a person, and "creator-lab" stays off the server's ROK_BOT_PATH_PREFIXES so the
