@@ -2,6 +2,7 @@ import { EmbedBuilder, type ColorResolvable } from "discord.js";
 import { serverApi } from "@utils/serverApi.js";
 import { enforceGameRoomTier } from "@utils/config.js";
 import { COLORS } from "@base/copy/brand.js";
+import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
 import { CONFIRMED_TTL_MS, ERROR_TTL_MS, UNCOVERED_TIER_KEY, UNCOVERED_TTL_MS } from "./entitlementTtl.js";
 
 // ── Game Rooms entitlement seam ──
@@ -170,8 +171,10 @@ export const checkGameRoomAccess = async (
 // than going through utils/embedBuilder.ts's base(), the same way earlyAccessEmbed does: a tier
 // notice is a platform-level message and is not part of a guild's voice pack, so it must read
 // identically whichever pack the guild runs.
+// The link falls back to the Dero page's plan section, never the companyuno pricing page: a Discord
+// server's limits come only from its own Dero server plan (2026-12 item 483).
 export const gameRoomUpgradeEmbed = (upgradeUrl?: string): EmbedBuilder => {
-	const link = upgradeUrl || "https://www.companyuno.com/pricing";
+	const link = upgradeUrl || BOT_CONSTANTS.DERO_SERVER_PLAN_URL;
 	return new EmbedBuilder()
 		// COLORS is a plain string map, so its values widen to string; the cast pins the brand
 		// indigo hex back to a ColorResolvable.
@@ -179,7 +182,7 @@ export const gameRoomUpgradeEmbed = (upgradeUrl?: string): EmbedBuilder => {
 		.setTitle("Game rooms")
 		.setDescription(
 			[
-				"Opening a game room is part of a paid plan on companyuno.",
+				"Opening a game room needs the Dero server plan for this server.",
 				"",
 				`See what is included at ${link}.`,
 			].join("\n")

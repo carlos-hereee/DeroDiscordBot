@@ -518,10 +518,11 @@ export const BOT_CONSTANTS = {
 	// The highest value the retired /dero-config cap input accepted; kept for its
 	// commented out callers and never read as a ceiling.
 	DERO_VOICE_MAX_CAP_USD: 500,
-	// Where an uncovered server learns about the Dero server plan. Mirrors the
-	// server's DERO_SERVER_PLAN_URL (features/plans/entitlements.ts); the
-	// /server-plan answer also carries it as upgradeUrl for an uncovered guild.
-	DERO_SERVER_PLAN_URL: "https://www.companyuno.com/pricing#dero-server-plan",
+	// Where an uncovered server learns about the Dero server plan: the Dero page's
+	// plan section, which forwards to the Dero app (2026-12 item 483). Hand kept
+	// pair with the server's DERO_SERVER_PLAN_URL (features/plans/entitlements.ts);
+	// both coverage answers also carry it as upgradeUrl for an uncovered guild.
+	DERO_SERVER_PLAN_URL: "https://www.companyuno.com/dero#server-plan",
 	// Dero's one speaking voice, the ElevenLabs premade voice "George". The owner
 	// picked it (1.7.0 test fixes plan, item 6) so a guild needs no voice id step
 	// before /dero-config enable. DeroVoiceConfig defaults to it, and every reader

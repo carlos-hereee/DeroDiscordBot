@@ -71,12 +71,12 @@ describe("checkGameRoomAccess, enforcement on", () => {
 			guildId: GUILD,
 			userId: USER,
 			allowed: false,
-			upgradeUrl: "https://www.companyuno.com/pricing",
+			upgradeUrl: "https://www.companyuno.com/dero#server-plan",
 		});
 		const decision = await checkGameRoomAccess(GUILD, USER, NOW);
 		expect(decision.allowed).toBe(false);
 		expect(decision.reason).toBe("tier");
-		expect(decision.upgradeUrl).toBe("https://www.companyuno.com/pricing");
+		expect(decision.upgradeUrl).toBe("https://www.companyuno.com/dero#server-plan");
 	});
 
 	it("allows a founding member even when the tier answer is no", async () => {
@@ -255,9 +255,13 @@ describe("gameRoomUpgradeEmbed", () => {
 		expect(embed.data.description).toContain("https://x.test/plans");
 	});
 
-	it("falls back to the public pricing page when the server sent no url", () => {
+	// A server's limits come only from its own Dero server plan (2026-12 item 483), so the fallback is the
+	// Dero page's plan section and the notice names no companyuno plan.
+	it("falls back to the Dero page's plan section, never the pricing page, when the server sent no url", () => {
 		const embed = gameRoomUpgradeEmbed();
-		expect(embed.data.description).toContain("https://www.companyuno.com/pricing");
+		expect(embed.data.description).toContain("https://www.companyuno.com/dero#server-plan");
+		expect(embed.data.description).not.toContain("/pricing");
+		expect(embed.data.description).toContain("Dero server plan");
 	});
 
 	it("carries no dashes in its copy (owner house rule)", () => {

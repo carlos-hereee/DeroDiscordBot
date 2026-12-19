@@ -27,7 +27,9 @@ export const serverPlanCommandCopy = {
 		[
 			`**\`${code}\`**`,
 			`It expires in ${minutes} minutes and replaces any older code for this server, so use the newest one.`,
-			"Enter it on the companyuno pricing page, or in the companyuno dashboard's \"Connect your Discord server\" panel.",
+			// Names the Dero page in words, no link: a covered server gets this line too and is never pitched
+			// the plan (risk R14); an uncovered one already sees serverPlanLine's link (2026-12 item 483).
+			"Enter it on the Dero page on companyuno, or in the companyuno dashboard's \"Connect your Discord server\" panel.",
 		].join("\n\n"),
 	covered: "This server already has the bigger voice budget and more private game rooms.",
 	failed: "Dero could not make a code just now. Try /dero plan again in a moment.",

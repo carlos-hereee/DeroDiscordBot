@@ -14,6 +14,7 @@ This file starts at v1.4.0. Earlier releases predate the changelog convention; t
 
 ### Next (not yet released)
 
+* **Dero's server plan lives on the Dero page** (2026-12 item 483). `/dero plan`, a server's voice budget and private room notices and the game room notice send a server owner to https://www.companyuno.com/dero#server-plan instead of the companyuno pricing page, a server the platform covers reads as complimentary rather than a companyuno plan name, and the early access notice names no plan.
 * **Dero is quieter in a server owner's DMs** (2026-11 item 369). Adding Dero to a server sends one welcome message, with the setup command and the pairing code together, instead of three. A re-invite sends the pairing code alone, and a restart never sends a DM. The Onboarding reminder and the Onboarding configured notice now post in 🔒inner-sanctum, where the server's admins see them. Dero still messages the owner directly when it has to leave a server, now with the invite link to bring it back.
 
 ### 2.1.0 (planned for the 2027-01-04 release)

@@ -3,6 +3,7 @@ import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
 import { voiceCopy } from "@features/voice/voiceCopy.js";
 import { deroBrainCopy } from "@features/dero-brain/deroBrainCopy.js";
 import { gameRoomsCopy } from "@features/game-rooms/gameRoomsCopy.js";
+import { earlyAccessEmbed } from "@features/early-access/earlyAccess.js";
 import { serverPlanCommandCopy, serverPlanLine } from "./serverPlanCopy.js";
 
 // ── the Dero server plan lines (2026-10 item 262) ─────────────────────────
@@ -64,6 +65,38 @@ describe("the private room limit", () => {
 
 	it("names the server plan tier", () => {
 		expect(gameRoomsCopy.tierName("serverPlan")).toBe("Dero server plan");
+	});
+
+	// A server the platform covers for its owner answers tierKey business (2026-12 item 483): it is no
+	// plan anyone buys, so it never reads as Creator Studio and is never pitched the plan.
+	it("never names a companyuno plan for a comped server", () => {
+		const line = gameRoomsCopy.errors.privateQuotaHit(50, "business");
+		expect(line).toContain("private room limit (50) for the complimentary plan");
+		expect(line).not.toMatch(/Creator|Studio|Starter/);
+		expect(line).not.toContain(URL);
+	});
+});
+
+// ── Dero's plan lives on the Dero page (2026-12 item 483 Phase 5) ──
+describe("where the bot sends a server for the plan", () => {
+	it("is the Dero page's plan section, never the companyuno pricing page", () => {
+		expect(URL).toBe("https://www.companyuno.com/dero#server-plan");
+		expect(serverPlanLine()).toContain(URL);
+		expect(serverPlanLine()).not.toContain("/pricing");
+	});
+
+	it("tells the owner to enter the code on the Dero page, with no link a covered server would see", () => {
+		const line = serverPlanCommandCopy.code("ABC234", 15);
+		expect(line).toContain("Dero page");
+		expect(line).not.toContain(URL);
+		expect(line).not.toMatch(/pricing/i);
+	});
+
+	it("names neither Studio nor the pricing page in the early access notice", () => {
+		const embed = earlyAccessEmbed(new Date("2027-02-01T00:00:00Z"));
+		const copy = `${embed.data.title ?? ""} ${embed.data.description ?? ""}`;
+		expect(copy).not.toMatch(/Studio|pricing/i);
+		expect(copy).toContain("early access");
 	});
 });
 

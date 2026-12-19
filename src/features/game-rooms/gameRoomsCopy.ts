@@ -74,10 +74,10 @@ const GAME_LABELS: Record<GameSlug, string> = {
 // so an unknown key renders as itself rather than crashing a refusal message.
 const TIER_NAMES: Record<string, string> = {
 	[UNCOVERED_TIER_KEY]: "free",
-	free: "Starter",
-	pro: "Creator Pro",
-	business: "Creator Studio",
-	// The per server add on (2026-10 item 262), reported when it raised the quota.
+	// A server the platform covers for its owner (2026-12 item 483): the server answers it as
+	// business, which is no plan anyone buys, so it never reads as a companyuno plan name.
+	business: "complimentary",
+	// The per server plan (2026-10 item 262), the one thing that raises a server's quota.
 	serverPlan: "Dero server plan",
 };
 

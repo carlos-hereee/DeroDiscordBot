@@ -413,7 +413,7 @@ describe("RoomProvisioner.open, refusals", () => {
 
 describe("RoomProvisioner.open, the private tier quota (②ᵇ)", () => {
 	beforeEach(() => {
-		accessMock.mockResolvedValue({ allowed: true, privateQuota: 10, tierKey: "free" });
+		accessMock.mockResolvedValue({ allowed: true, privateQuota: 10, tierKey: "serverPlan" });
 	});
 
 	it("refuses a private room at the ceiling, naming the number and the plan", async () => {
@@ -422,11 +422,11 @@ describe("RoomProvisioner.open, the private tier quota (②ᵇ)", () => {
 
 		const result = await RoomProvisioner.open(input);
 
-		expect(result).toEqual({ ok: false, reason: "privateQuotaHit", quota: 10, tier: "free" });
+		expect(result).toEqual({ ok: false, reason: "privateQuotaHit", quota: 10, tier: "serverPlan" });
 		expect(input.guild.channels.create).not.toHaveBeenCalled();
 		const copy = describeRoomOpenFailure(result as never);
 		expect(copy).toContain("(10)");
-		expect(copy).toContain("Starter");
+		expect(copy).toContain("Dero server plan");
 		// The count asked for exactly the private visibilities, never public.
 		expect(storeMock.countOpenInGuildByVisibility).toHaveBeenCalledWith("guild-1", ["invite", "solo"]);
 	});
@@ -434,7 +434,7 @@ describe("RoomProvisioner.open, the private tier quota (②ᵇ)", () => {
 	it("counts solo rooms against the same ceiling", async () => {
 		storeMock.countOpenInGuildByVisibility.mockResolvedValue(10);
 		const result = await RoomProvisioner.open(makeInput({ game: "solo-hangman", visibility: "solo", playerIds: [] }));
-		expect(result).toEqual({ ok: false, reason: "privateQuotaHit", quota: 10, tier: "free" });
+		expect(result).toEqual({ ok: false, reason: "privateQuotaHit", quota: 10, tier: "serverPlan" });
 	});
 
 	it("never gates a PUBLIC room on the private quota, and never even counts", async () => {

@@ -15,6 +15,10 @@ import { COLORS } from "@base/copy/brand.js";
 // Where: the bot's own DB never stores a guild's platform tier, so this bridges to
 //   nexious-server (the tier authority) over the signed serverApi. earlyPluginAccess on
 //   the server is the source of truth; the bot only caches the resolved boolean.
+// Since 2026-12 item 483 (owner ruling 2026-12-17) no companyuno plan is a Dero perk: the
+//   server answers earlyAccess false for every guild, so a listed feature stays closed to
+//   all until its generalReleaseAt. The route and this check stay so an older bot and a
+//   future rollout keep working; the notice names no plan.
 // How: ① feature not listed, or already past generalReleaseAt -> open to everyone.
 //   ② still early -> resolve the guild owner's eligibility from the server (cached).
 //   Fail CLOSED on any server error so an in-window feature is never leaked to a guild we
@@ -89,9 +93,11 @@ export const checkEarlyAccess = async (
   return eligible ? { allowed: true } : { allowed: false, generalReleaseAt: feature.generalReleaseAt };
 };
 
-// Ephemeral notice shown when a guild hits a feature still in its Studio-only window.
+// Ephemeral notice shown when a guild hits a feature still in its early access window.
 // Admin-facing and practical (bot copy rule 5), pack-neutral wording, with the general
 // release date as Discord relative + long-date timestamps so it localizes per viewer.
+// It names no companyuno plan and no pricing link: new Dero powers are no plan's perk
+// (2026-12 item 483, owner ruling 2026-12-17), and the server answers early access false.
 export const earlyAccessEmbed = (generalReleaseAt: Date): EmbedBuilder => {
   const releaseTs = Math.floor(generalReleaseAt.getTime() / 1000);
   return new EmbedBuilder()
@@ -101,10 +107,8 @@ export const earlyAccessEmbed = (generalReleaseAt: Date): EmbedBuilder => {
     .setTitle("Early access feature")
     .setDescription(
       [
-        "This Dero feature is in **early access for Studio plans** on companyuno.",
+        "This Dero feature is in **early access**.",
         `It opens to everyone <t:${releaseTs}:R> (on <t:${releaseTs}:D>).`,
-        "",
-        "Studio unlocks new Dero powers the moment they ship. See https://www.companyuno.com/pricing.",
       ].join("\n")
     );
 };
