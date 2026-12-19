@@ -96,66 +96,70 @@ function prepStepsFor(templates: ITimeline["entries"][number]["prepSteps"], over
 }
 
 /**
- * Start a timeline: retire the events of its running start, if any, make one event per entry,
- * then store the run. On any failed create every event made so far is retired and the run is
- * stored as failed; a lost race against another start rolls back the same way.
+ * Start a timeline. The new events are made FIRST, so a start that fails leaves the last start
+ * running exactly as it was; only once every new event exists is the last run marked stopped,
+ * the new run stored, and the last run's events retired, so a second start replaces rather than
+ * doubles (D3). On any failure the events this start made are retired and the run is stored as
+ * failed; a lost race against another start rolls back the same way.
  */
 export async function startTimeline(input: StartTimelineInput): Promise<ITimelineRun> {
 	const { guildId, timeline, client } = input;
 	// The guild is the security boundary (invariant 2): a timeline read for another guild is never started here.
 	if (timeline.guildId !== guildId) throw new Error(`Timeline ${timeline.timelineId} does not belong to guild ${guildId}`);
 
-	// ① retire the last start, so a second start replaces rather than doubles (D3).
-	const running = await timelineStore.findRunningRun(guildId, timeline.timelineId);
-	if (running) await retireRun(running);
+	const run: ITimelineRun = { runId: v4(), timelineId: timeline.timelineId, guildId, anchors: input.anchors, eventIds: [], endsAt: input.endsAt, status: "running", startedAt: new Date(), stoppedAt: null };
 
-	// ② make every event; a failure rolls back what this start made.
-	const startedAt = new Date();
-	const run: ITimelineRun = { runId: v4(), timelineId: timeline.timelineId, guildId, anchors: input.anchors, eventIds: [], endsAt: input.endsAt, status: "running", startedAt, stoppedAt: null };
+	// ① make every event; a failure rolls back what this start made and leaves the last start alone.
 	try {
 		for (const event of buildTimelineEvents(input)) {
 			const created = await eventStore.create(event);
 			run.eventIds.push(created.eventId);
 		}
 	} catch (error) {
-		await retireEvents(guildId, run.eventIds);
-		await storeFailedRun(run);
+		await rollBack(run);
 		throw new TimelineStartFailedError(timeline.timelineId, error);
 	}
 
-	// ③ store the run; a duplicate key means another start of this timeline won the race.
+	// ② free the running slot (the partial unique index allows one running run), then store the new run.
+	const previous = await timelineStore.findRunningRun(guildId, timeline.timelineId);
+	if (previous) await timelineStore.markRunStopped(guildId, previous.runId, new Date());
+	let stored: ITimelineRun;
 	try {
-		const stored = await timelineStore.insertRun(run);
-		if (client) kickScheduleRefresh(client, guildId);
-		return stored;
+		stored = await timelineStore.insertRun(run);
 	} catch (error) {
-		await retireEvents(guildId, run.eventIds);
-		if (isDuplicateKeyError(error)) {
-			await storeFailedRun(run);
-			throw new TimelineRunningError(timeline.timelineId);
-		}
+		await rollBack(run);
+		// A duplicate key means another start won the race; that start retires the previous run's
+		// events itself. Any other failure gives the previous run its slot back, best effort.
+		if (isDuplicateKeyError(error)) throw new TimelineRunningError(timeline.timelineId);
+		if (previous) await timelineStore.reopenRun(guildId, previous.runId).catch((reopenError) => console.warn(`[timelines] could not reopen run ${previous.runId}`, reopenError));
 		throw new TimelineStartFailedError(timeline.timelineId, error);
 	}
+
+	// ③ retire the previous start's events now the new set is live.
+	if (previous) await retireEvents(guildId, previous.eventIds);
+	if (client) kickScheduleRefresh(client, guildId);
+	return stored;
 }
 
-/** Stop a timeline's running start: retire its events and store the run as stopped. Null when nothing was running. */
+/**
+ * Stop a timeline's running start: retire its events and store it stopped. Null when nothing is
+ * running, an ended run included: the reminder scheduler already archived its events at the end,
+ * and its row stays as the record of a start that ran its course.
+ */
 export async function stopTimeline(input: StopTimelineInput): Promise<ITimelineRun | null> {
 	const running = await timelineStore.findRunningRun(input.guildId, input.timelineId);
-	if (!running) return null;
-	await retireRun(running);
+	if (!running || runStateOf(running) === "ended") return null;
+	// The run is ALWAYS stored as stopped, even when some deletes failed: an event already retired
+	// from the dashboard can make the remote store throw, and a run left running could then never
+	// be deleted (2026-12 item 497 grade finding).
+	await retireEvents(input.guildId, running.eventIds);
+	const stoppedAt = new Date();
+	await timelineStore.markRunStopped(input.guildId, running.runId, stoppedAt);
 	if (input.client) kickScheduleRefresh(input.client, input.guildId);
-	return { ...running, status: "stopped" };
+	return { ...running, status: "stopped", stoppedAt };
 }
 
 // ── helpers ──
-
-// The run is ALWAYS stored as stopped, even when some deletes failed: an event already retired
-// from the dashboard or archived at the end can make the remote store throw, and a run left
-// running could then never be deleted (2026-12 item 497 grade finding).
-async function retireRun(run: ITimelineRun): Promise<void> {
-	await retireEvents(run.guildId, run.eventIds);
-	await timelineStore.markRunStopped(run.guildId, run.runId, new Date());
-}
 
 // Best effort, one event at a time, the same pattern as the KvK legacy sweep: a stale event
 // is less harmful than a stop that never finishes.
@@ -169,8 +173,10 @@ async function retireEvents(guildId: string, eventIds: readonly string[]): Promi
 	}
 }
 
-// A failed run is history only; a failure to store it must not hide the error that caused it.
-async function storeFailedRun(run: ITimelineRun): Promise<void> {
+// Retire every event a failed start made and keep the run as failed history. A failure to store
+// that history must not hide the error that caused the rollback.
+async function rollBack(run: ITimelineRun): Promise<void> {
+	await retireEvents(run.guildId, run.eventIds);
 	try {
 		await timelineStore.insertRun({ ...run, status: "failed", stoppedAt: new Date() });
 	} catch (error) {

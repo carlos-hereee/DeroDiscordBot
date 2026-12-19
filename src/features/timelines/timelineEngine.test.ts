@@ -15,6 +15,7 @@ const m = vi.hoisted(() => ({
 	running: null as unknown,
 	insertedRuns: [] as Record<string, unknown>[],
 	stopped: [] as string[],
+	reopened: [] as string[],
 	insertRunError: null as unknown,
 	runReads: [] as [string, string][],
 	refreshes: 0,
@@ -49,6 +50,9 @@ vi.mock("@db/stores/timelineStore.js", () => ({
 		},
 		markRunStopped: async (_guildId: string, runId: string) => {
 			m.stopped.push(runId);
+		},
+		reopenRun: async (_guildId: string, runId: string) => {
+			m.reopened.push(runId);
 		},
 	},
 }));
@@ -103,6 +107,7 @@ beforeEach(() => {
 	m.running = null;
 	m.insertedRuns = [];
 	m.stopped = [];
+	m.reopened = [];
 	m.insertRunError = null;
 	m.runReads = [];
 	m.refreshes = 0;
@@ -160,6 +165,23 @@ describe("startTimeline", () => {
 		expect(m.insertedRuns[0].status).toBe("failed");
 	});
 
+	it("leaves the last start running, events and all, when a restart fails", async () => {
+		m.running = runningRun();
+		m.failCreateAt = 2;
+		await expect(startTimeline({ guildId: "g1", timeline: timeline(), anchors, endsAt: END })).rejects.toBeInstanceOf(TimelineStartFailedError);
+		expect(m.deleted).toEqual(["ev1"]);
+		expect(m.stopped).toEqual([]);
+	});
+
+	it("gives the last start its slot back when the new run cannot be stored", async () => {
+		m.running = runningRun();
+		m.insertRunError = new Error("write concern timeout");
+		await expect(startTimeline({ guildId: "g1", timeline: timeline(), anchors, endsAt: END })).rejects.toBeInstanceOf(TimelineStartFailedError);
+		expect(m.deleted).toEqual(["ev1", "ev2", "ev3"]);
+		expect(m.reopened).toEqual(["old"]);
+		expect(m.insertedRuns.map((run) => run.status)).toEqual(["failed"]);
+	});
+
 	it("rolls back and answers running when another start wins the race for the running slot", async () => {
 		m.insertRunError = Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
 		await expect(startTimeline({ guildId: "g1", timeline: timeline(), anchors, endsAt: END })).rejects.toBeInstanceOf(TimelineRunningError);
@@ -176,16 +198,24 @@ describe("startTimeline", () => {
 
 describe("stopTimeline", () => {
 	it("retires the running start's events and stores it stopped", async () => {
-		m.running = runningRun();
+		m.running = runningRun({ endsAt: null });
 		const run = await stopTimeline({ guildId: "g1", timelineId: "t1", client });
 		expect(run?.status).toBe("stopped");
+		expect(run?.stoppedAt).toBeInstanceOf(Date);
 		expect(m.deleted).toEqual(["old1", "old2"]);
 		expect(m.stopped).toEqual(["old"]);
 		expect(m.refreshes).toBe(1);
 	});
 
+	it("leaves an ended start as it is: its events were archived at the end", async () => {
+		m.running = runningRun({ endsAt: new Date("2020-01-01T00:00:00.000Z") });
+		expect(await stopTimeline({ guildId: "g1", timelineId: "t1" })).toBeNull();
+		expect(m.deleted).toHaveLength(0);
+		expect(m.stopped).toHaveLength(0);
+	});
+
 	it("still stops when one event is already gone and its delete throws", async () => {
-		m.running = runningRun();
+		m.running = runningRun({ endsAt: null });
 		m.failDeleteOf = "old1";
 		await stopTimeline({ guildId: "g1", timelineId: "t1" });
 		expect(m.deleted).toEqual(["old2"]);

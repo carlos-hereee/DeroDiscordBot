@@ -7,7 +7,7 @@ import type { ITimeline } from "./timeline.types.js";
 // server's create and delete, and one delete the server refuses does not keep a run running
 // (2026-12 item 497).
 
-const m = vi.hoisted(() => ({ created: 0, deleted: [] as string[], stopped: [] as string[] }));
+const m = vi.hoisted(() => ({ created: 0, deleted: [] as string[], stopped: [] as string[], stopping: false }));
 
 vi.mock("@utils/config.js", async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), useRemoteEvents: true }));
 vi.mock("@db/models/Event.js", () => ({ default: {} }));
@@ -26,7 +26,7 @@ vi.mock("@db/stores/remoteEventStore.js", () => ({
 }));
 vi.mock("@db/stores/timelineStore.js", () => ({
 	timelineStore: {
-		findRunningRun: async () => (m.created > 0 ? { runId: "r1", timelineId: "t1", guildId: "g1", eventIds: ["remote1", "remote2"], status: "running", endsAt: null } : null),
+		findRunningRun: async () => (m.stopping ? { runId: "r1", timelineId: "t1", guildId: "g1", eventIds: ["remote1", "remote2"], status: "running", endsAt: null } : null),
 		insertRun: async (run: unknown) => run,
 		markRunStopped: async (_guildId: string, runId: string) => {
 			m.stopped.push(runId);
@@ -56,6 +56,7 @@ describe("timelineEngine with remote events", () => {
 	it("creates through the platform server and stops even when the server refuses one delete", async () => {
 		const run = await startTimeline({ guildId: "g1", timeline, anchors: { start: new Date("2027-01-01T00:00:00.000Z") }, endsAt: null });
 		expect(run.eventIds).toEqual(["remote1", "remote2"]);
+		m.stopping = true;
 		await stopTimeline({ guildId: "g1", timelineId: "t1" });
 		expect(m.deleted).toEqual(["remote2"]);
 		expect(m.stopped).toEqual(["r1"]);
