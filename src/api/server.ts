@@ -24,6 +24,7 @@ import { brainBodyErrorHandler, createBrainRouter } from "./routes/brain.routes.
 import { createMeetingSummaryRouter } from "./routes/meetingSummary.routes.js";
 import { createMeetingsRouter } from "./routes/meetings.routes.js";
 import { createTodosRouter } from "./routes/todos.routes.js";
+import { createTimelinesRouter } from "./routes/timelines.routes.js";
 import { dashboardOrigin, port } from "@utils/config.js";
 import { LOG_MESSAGES } from "@base/constants/log-messages.js";
 
@@ -129,6 +130,10 @@ export function startApiServer(client: Client): Server {
 	// rok-commander and general-events, never as public reads, because they hold guild data.
 	app.use("/api/meetings", createMeetingsRouter(client));
 	app.use("/api/todos", createTodosRouter(client));
+	// /api/timelines, the Events page's Timelines section (2026-12 item 497): guild scoped,
+	// forwarded by the server for both plugins and never as a public read; a start and a stop
+	// need the client to refresh the schedule board.
+	app.use("/api/timelines", createTimelinesRouter(client));
 	app.use("/api/schedule", createScheduleRouter());
 	// Standalone /api/go-live-now (no eventId) for the Command Center
 	// Go Live button. The event-bound version remains mounted under
