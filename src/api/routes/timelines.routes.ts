@@ -12,6 +12,7 @@ import { parseStartBody, parseTimelineDraft, type TimelineProblem } from "@featu
 import type { ITimeline, ITimelineRun } from "@features/timelines/timeline.types.js";
 import { requireGuildId } from "../middleware/requireGuildId.js";
 import { strictBody } from "../utils/bodyGuards.js";
+import { isDuplicateKeyError } from "@utils/mongoErrors.js";
 
 // ── /api/timelines ──────────────────────────────────────────────────────────
 // What:  the dashboard's Timelines section on the Events page (2026-12 item 497): list a
@@ -100,7 +101,14 @@ export function createTimelinesRouter(client: Client): Router {
 			if (!isPresetKey(copy.presetKey)) return refuse(res, 400, "TIMELINE_INVALID", "presetKey");
 			// One copy per preset per server, so /events kvk-season always knows which one to start.
 			if (await timelineStore.findByPreset(guildId, copy.presetKey)) return refuse(res, 409, "TIMELINE_PRESET_COPIED");
-			const created = await copyPresetIntoGuild(guildId, copy.presetKey);
+			let created: ITimeline;
+			try {
+				created = await copyPresetIntoGuild(guildId, copy.presetKey);
+			} catch (error) {
+				// Two copies at once: the one copy per preset index refused this one.
+				if (isDuplicateKeyError(error)) return refuse(res, 409, "TIMELINE_PRESET_COPIED");
+				throw error;
+			}
 			logEdit(guildId, "event.create", created.name, setupCopy.adminLog.created);
 			res.status(201).json({ data: created });
 			return;
@@ -135,6 +143,10 @@ export function createTimelinesRouter(client: Client): Router {
 		if (!stored) return;
 		if (await isRunning(guildId, stored.timelineId)) return refuse(res, 409, "TIMELINE_RUNNING");
 		await timelineStore.remove(guildId, stored.timelineId);
+		// A start that slipped in between the check above and the delete still has live events: stop
+		// it, which retires them, before its run history goes, so no event outlives its timeline.
+		await stopTimeline({ guildId, timelineId: stored.timelineId, client });
+		await timelineStore.removeRuns(guildId, stored.timelineId);
 		logEdit(guildId, "event.delete", stored.name, setupCopy.adminLog.deleted);
 		res.json({ data: { deleted: true } });
 	});

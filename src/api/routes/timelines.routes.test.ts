@@ -51,6 +51,9 @@ vi.mock("@db/stores/timelineStore.js", () => {
 				m.timelines = m.timelines.filter((row) => !(row.guildId === guildId && row.timelineId === timelineId));
 				return m.timelines.length < before;
 			},
+			removeRuns: async (guildId: string, timelineId: string) => {
+				m.runs = m.runs.filter((run) => !(run.guildId === guildId && run.timelineId === timelineId));
+			},
 			insertRun: async (run: Record<string, unknown>) => {
 				if (run.status === "running" && m.insertRunError) throw m.insertRunError;
 				m.runs.unshift({ ...run });
@@ -226,6 +229,20 @@ describe("DELETE /api/timelines/:timelineId", () => {
 		const res = await app().delete("/api/timelines/t1?guildId=g1");
 		expect(res.status).toBe(409);
 		expect(res.body.code).toBe("TIMELINE_RUNNING");
+	});
+
+	it("retires a start that slipped in between the running check and the delete", async () => {
+		seed("g1", "t1");
+		const { timelineStore } = await import("@db/stores/timelineStore.js");
+		const realRemove = timelineStore.remove;
+		timelineStore.remove = async (guildId: string, timelineId: string) => {
+			seedRun(guildId, timelineId, { eventIds: ["late1"] });
+			return realRemove(guildId, timelineId);
+		};
+		expect((await app().delete("/api/timelines/t1?guildId=g1")).status).toBe(200);
+		timelineStore.remove = realRemove;
+		expect(m.deleted).toEqual(["late1"]);
+		expect(m.runs).toHaveLength(0);
 	});
 
 	it("deletes a timeline whose start has ended", async () => {

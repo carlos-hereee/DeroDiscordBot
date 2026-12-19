@@ -50,11 +50,15 @@ export const timelineStore = {
 			.lean<ITimeline>();
 	},
 
-	/** Delete a timeline and its run history. True when there was a timeline to delete. */
+	/** Delete a timeline. True when there was one to delete. Its runs go through removeRuns. */
 	async remove(guildId: string, timelineId: string): Promise<boolean> {
 		const result = await Timeline.deleteOne({ guildId, timelineId });
-		await TimelineRun.deleteMany({ guildId, timelineId });
 		return result.deletedCount > 0;
+	},
+
+	/** Delete a timeline's run history. */
+	async removeRuns(guildId: string, timelineId: string): Promise<void> {
+		await TimelineRun.deleteMany({ guildId, timelineId });
 	},
 
 	// ── runs ──
