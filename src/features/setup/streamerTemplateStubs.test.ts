@@ -4,6 +4,7 @@ import { getPluginCopy } from "@base/copy/getCopy.js";
 import { GuildSetupManager } from "./GuildSetupManager.js";
 import { ChannelContent } from "./ChannelContent.js";
 import { arcadeControlView, deroConfigView, onboardingView, serverConfigView } from "./headquartersCards.js";
+import { scheduleBoardEmbed, seasonEndEmbed } from "@utils/embedBuilder.js";
 
 // ── no stub reaches a streamer server (2026-10 item 262 Phase 4, risk R9) ──
 // The general-events pack fills its Rise of Kingdoms only keys with a stub that reads
@@ -69,5 +70,14 @@ describe("the streamer template's surfaces", () => {
 		expectNoStub("onboarding", onboardingView({ communityOn: false, onboardingOn: false, gated: false, memberRoleName: null, adoptedPlaced: true, adoptedLines: [] }));
 		expectNoStub("arcade control", arcadeControlView(row));
 		expectNoStub("server config", serverConfigView(row, facts));
+	});
+
+	// A timeline with an end date gives a general server's events a season end (2026-12 item 497),
+	// so the board's ended state, its Ends banner and the end announcement all reach that pack.
+	it("draws a timeline's end on the schedule board and in the end announcement without a stub", () => {
+		const endTs = Math.floor(Date.UTC(2027, 0, 1) / 1000);
+		expectNoStub("board while running", scheduleBoardEmbed([], "chan-1", { seasonEnded: false, guildSeasonEndTs: endTs }, streamer).toJSON());
+		expectNoStub("board once ended", scheduleBoardEmbed([], "chan-1", { seasonEnded: true, guildSeasonEndTs: null }, streamer).toJSON());
+		expectNoStub("end announcement", seasonEndEmbed(streamer).toJSON());
 	});
 });

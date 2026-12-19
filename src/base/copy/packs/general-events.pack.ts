@@ -22,7 +22,7 @@ import { rokCommanderCopy } from "./rok-commander.pack.js";
 //        MANIFEST_REGISTRY + nexious-server PLUGIN_REGISTRY all need to know
 //        about "general-events" for the full end-to-end scaffold to work.
 // How:   genuinely ROK-only keys (kvkConfirmation, configureReminders,
-//        seasonEnd public surface, kvkConfigured response) are stubbed with
+//        kvkConfigured response) are stubbed with
 //        "[unused in this plugin]" sentinels per spec recommendation. If the
 //        bot ever routes a general-events guild through a ROK-only code path
 //        the user-visible string surfaces the bug loudly instead of silently
@@ -111,12 +111,14 @@ export const generalEventsCopy: IPluginCopy = {
 		timeField: "🕐 Next Real Occurrence",
 	},
 
-	// Stubbed: KvK season is a Rise of Kingdoms concept. A general-events
-	// guild that hits this code path is hitting a bug. The sentinel makes
-	// that bug visible instead of letting the embed render empty.
+	// Posted once in the announcements channel when a timeline with an end date reaches it
+	// (2026-12 item 497): a general server's events carry a season end only through a
+	// timeline, and announceSeasonEnd speaks the guild's own pack. Plain voice, no kingdom.
 	seasonEnd: {
-		title: STUB,
-		description: STUB,
+		title: "🏁 This schedule has ended",
+		description:
+			"Every event on this schedule has reached its end date, so its reminders have stopped. Thanks to everyone who showed up.\n\n" +
+			"An admin can start the next timeline from the dashboard.",
 	},
 
 	leaderboard: {
@@ -148,16 +150,15 @@ export const generalEventsCopy: IPluginCopy = {
 			"The future has yet to be written.\n\n" +
 			"Once configured, upcoming events, streams, announcements, and community activities will be displayed here for all to see.\n\n" +
 			"Admins can set up the server's schedule from the dashboard, or the in-Discord setup commands.",
-		// `seasonEnded` is reused for general-events as "season ended" wording but
-		// kept as a stub since general-events guilds do not use the season concept.
-		// Code paths that try to render this string are bugs; sentinel surfaces them.
-		seasonEnded: STUB,
+		// Shown when every event with an end date has passed it, which on a general server
+		// only a timeline's end causes (2026-12 item 497).
+		seasonEnded: "🏁 This schedule has ended.\n\n" + "An admin can start the next timeline from the dashboard.",
 		fieldName: (name: string, type: "recurring" | "one-time") => (type === "recurring" ? `🔁 ${name}` : `📌 ${name}`),
 		nextOccurrenceLabel: "Next",
 		scheduledDateLabel: "Scheduled",
 		intervalLabel: (hours: number) => `Repeats every **${hours} hours**`,
-		// Kept as STUB, there is no season anchor on general-events guilds.
-		seasonEndTopLabel: STUB,
+		// The banner over the board while a timeline with an end date runs (2026-12 item 497).
+		seasonEndTopLabel: "Ends",
 		completedSectionTitle: "📜 Completed Events",
 		completedDateLabel: "Concluded",
 		footer: "Updated automatically.",

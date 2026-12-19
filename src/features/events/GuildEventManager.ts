@@ -1,40 +1,34 @@
 import type { RepliableInteraction } from "discord.js";
-import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
 import { eventStore } from "@db/stores/eventStore.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
-import rokEvents from "@base/constants/rok-events.json" with { type: "json" };
-import { v4 } from "uuid";
 import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
-import { refreshSchedule } from "@features/schedule/ScheduleBoard.js";
 import { LOG_MESSAGES } from "@base/constants/log-messages.js";
 import { adminLog } from "@features/setup/adminLog.js";
 import { setupCopy } from "@features/setup/setupCopy.js";
+import { startTimeline } from "@features/timelines/timelineEngine.js";
+import { endOf } from "@features/timelines/timelineValidation.js";
+import { findOrCopyPreset } from "@features/timelines/presets/index.js";
+import { KVK_ANCHORS, KVK_EVENT_NAMES, KVK_SEASON_PRESET_KEY } from "@features/timelines/presets/kvkSeason.js";
+
+// ── GuildEventManager ──
+// What:  the KvK season builder behind /events kvk-season. Since 2026-12 item 497 it makes no
+//        event itself: it starts the guild's copy of the KvK season preset on the timeline
+//        engine, which is the one create path for timeline events.
+// Who:   kvkSeasonSubcommand.ts, after the admin confirms the dates and picks a checklist.
 
 interface IKvKSeasonInput {
 	seasonEnd: Date;
 	ruinsFirst: Date;
 	altarFirst: Date;
+	// Kau Normal, Hard and Nightmare are the preset's own entries, counted from this date.
 	kauEasy: Date;
-	kauNormal: Date;
-	kauHard: Date;
-	kauNightmare: Date;
 	// NOTE: channelId intentionally removed. source of truth is
 	// guildConfig.announcementsChannelId, resolved at fire time by ReminderJob.
 
-	// What:  optional admin-authored preparation checklist that overrides the
-	//        per-event-type defaults baked into rok-events.json.
-	// Who:   /events kvk-season command, populated only when the admin
-	//        picks "Customize" in the post confirmation button flow.
-	// When:  undefined means "use each event type's default prepSteps from
-	//        rok-events.json." A non-empty array means "apply this exact list
-	//        (in order) to every event created in this season call."
-	// Where: applied at eventStore.create time below. Events store their own
-	//        prepSteps copy so the list rendered in reminders never drifts
-	//        with a config change mid season.
-	// How:   raw strings from the modal. We wrap each into the IPrepStep
-	//        shape ({ id, label, order }) at persist time. Empty string
-	//        items are filtered upstream by the command; this contract
-	//        assumes the caller has already sanitized.
+	// The admin's typed checklist from Customize, applied in order to every event of this
+	// start. Undefined keeps each entry's own prep steps from the preset copy. Events store
+	// their own copy, so a later change never alters a running season's reminders. The
+	// command has already trimmed the lines and dropped empty ones.
 	customChecklist?: readonly string[];
 }
 
@@ -82,66 +76,14 @@ export class GuildEventManager {
 				console.warn(LOG_MESSAGES.guildEvent.configureKvkNoConfig(guildId));
 			}
 
-			// ── checklist resolution ──────────────────────────────
-			// What:  pick the prepSteps list applied to every event created in
-			//        this call. Admin chose "Customize" → use their typed list.
-			//        Admin chose "Accept defaults" (or skipped) → fall back to
-			//        each event type's per-type defaults from rok-events.json.
-			// Who:   all eventStore.create calls below.
-			// Where: the per-event-type defaults live in rok-events.json and
-			//        remain authoritative for event shape (name, interval).
-			//        Only prepSteps is overridden when customChecklist is set.
-			// How:   resolvePrepSteps is a local helper (below) that returns
-			//        the canonical [{ id, label, order }] shape either way.
-			const resolvePrepSteps = (perTypeDefault: { prepSteps: Array<{ label: string; order: number }> }) => {
-				if (input.customChecklist && input.customChecklist.length > 0) {
-					// preserve admin's exact ordering. order is 1 based so the
-					// rendered list in embedBuilder reads "1. … 2. …".
-					return input.customChecklist.map((label, index) => ({
-						id: v4(),
-						label,
-						order: index + 1,
-					}));
-				}
-				return perTypeDefault.prepSteps.map((step) => ({ ...step, id: v4() }));
-			};
-
-			// ── replace prior season events ────────────────────────
-			// What:  before creating the new season's events, soft-delete
-			//        any currently-active KvK events in this guild whose
-			//        name matches one of the rok-events.json canonical
-			//        names. Without this step, a second run of
-			//        /events kvk-season for a new season simply
-			//        accumulates duplicates: the bot then ends up with
-			//        TWO active "Ancient Ruins" documents, fires reminders
-			//        twice per cycle, and the schedule board shows two
-			//        rows that confuse members.
-			// Who:   the admin who re-runs /events kvk-season at the
-			//        start of every new season. Streamer events created
-			//        via /events stream weekly are NOT touched,
-			//        the seasonEnd != null filter excludes them because
-			//        streamer schedules leave seasonEnd null by design.
-			// When:  exactly once per /events kvk-season invocation,
-			//        before any of the create loops run. Soft-delete is
-			//        idempotent: events already inactive stay inactive
-			//        (the store's update is a no-op on already-flipped
-			//        docs).
-			// Where: pairs with eventStore.deleteInGuild which sets
-			//        active:false. The downstream readers (schedule board,
-			//        next-decree posts, reminder scheduler) all filter
-			//        active:true, so soft-deleted events disappear from
-			//        every surface immediately.
-			// How:   ① collect the set of canonical KvK names from
-			//          rok-events.json. ② fetch every active event for
-			//          this guild. ③ filter to those with a name match
-			//          AND a non-null seasonEnd (the KvK marker). ④ soft-
-			//          delete each via eventStore.deleteInGuild. Failures
-			//          are logged but do not abort the season setup,
-			//          a stale duplicate is less harmful than failing to
-			//          configure the new season.
-			const kvkNames = new Set(rokEvents.events.map((e) => e.name));
+			// ── replace prior season events (A8) ───────────────────
+			// Servers mid season made their KvK events before any timeline run existed, so a
+			// run cannot name them. Soft delete every active event with a KvK name AND a season
+			// end (streamer events leave seasonEnd null, so they are never touched); the start
+			// below then retires whatever its own last run made. Failures are logged and skipped:
+			// a stale duplicate is less harmful than failing to configure the new season.
 			const existingForGuild = await eventStore.findByGuildId(guildId);
-			const priorKvkEvents = existingForGuild.filter((e) => kvkNames.has(e.name) && e.seasonEnd !== null);
+			const priorKvkEvents = existingForGuild.filter((e) => KVK_EVENT_NAMES.has(e.name) && e.seasonEnd !== null);
 			for (const prior of priorKvkEvents) {
 				try {
 					await eventStore.deleteInGuild(prior.eventId, guildId);
@@ -150,63 +92,18 @@ export class GuildEventManager {
 				}
 			}
 
-			// ── recurring events ─────────────────────────────────
-			const recurringEvents = [
-				{ key: "ruins", firstOccurrence: input.ruinsFirst },
-				{ key: "altar_of_darkness", firstOccurrence: input.altarFirst },
-			];
-
-			// `eventDefinition`, not `config`: this is a row from the static
-			// rokEvents catalog (name, cadence, prep steps), a different thing
-			// entirely from the guild's GuildConfig read as `config` above. The
-			// two shared a name until 2026-08-08, which read as if the loop were
-			// reassigning the guild settings.
-			for (const { key, firstOccurrence } of recurringEvents) {
-				const eventDefinition = rokEvents.events.find((e) => e.key === key)!;
-
-				await eventStore.create({
-					name: eventDefinition.name,
-					description: "",
-					type: "recurring",
-					intervalHours: eventDefinition.intervalHours,
-					firstOccurrence,
-					seasonEnd: input.seasonEnd,
-					reminderOffsets: [...BOT_CONSTANTS.DEFAULT_REMINDER_OFFSETS],
-					// channelId intentionally omitted, falls back to
-					// guildConfig.announcementsChannelId at fire time
-					guildId,
-					prepSteps: resolvePrepSteps(eventDefinition),
-					active: true,
-				});
-			}
-
-			// ── kau karuak one-time events ────────────────────────
-			const kauOccurrences = [
-				{ key: "kau_karuak_easy", date: input.kauEasy },
-				{ key: "kau_karuak_normal", date: input.kauNormal },
-				{ key: "kau_karuak_hard", date: input.kauHard },
-				{ key: "kau_karuak_nightmare", date: input.kauNightmare },
-			];
-
-			// Same rename and same reason as the recurring loop above: a catalog
-			// row, not the guild's config.
-			for (const { key, date } of kauOccurrences) {
-				const eventDefinition = rokEvents.events.find((e) => e.key === key)!;
-
-				await eventStore.create({
-					name: eventDefinition.name,
-					description: "",
-					type: "one-time",
-					intervalHours: 0,
-					firstOccurrence: date,
-					seasonEnd: input.seasonEnd,
-					reminderOffsets: [...BOT_CONSTANTS.DEFAULT_REMINDER_OFFSETS],
-					// channelId intentionally omitted, see note above
-					guildId,
-					prepSteps: resolvePrepSteps(eventDefinition),
-					active: true,
-				});
-			}
+			// ── start the guild's KvK timeline ─────────────────────
+			// The copy is made on first use and keeps the preset's four anchors (its anchor set
+			// is locked), so the command's four inputs always fit; an admin's edits to its
+			// entries are honored. The engine refreshes the schedule board after the start.
+			const timeline = await findOrCopyPreset(guildId, KVK_SEASON_PRESET_KEY);
+			const anchors = {
+				[KVK_ANCHORS.ruins]: input.ruinsFirst,
+				[KVK_ANCHORS.altar]: input.altarFirst,
+				[KVK_ANCHORS.kau]: input.kauEasy,
+				[KVK_ANCHORS.seasonEnd]: input.seasonEnd,
+			};
+			await startTimeline({ guildId, timeline, anchors, endsAt: endOf(timeline, anchors), prepStepsOverride: input.customChecklist, client: interaction.client });
 
 			await report({
 				content: rokCommanderCopy.responses.kvkConfigured(
@@ -216,13 +113,6 @@ export class GuildEventManager {
 			});
 
 			adminLog.emitFor(interaction, guildId, "event.create", { subject: setupCopy.adminLog.kvkSeason, detail: setupCopy.adminLog.created });
-
-			// refresh the pinned schedule board now that events exist. fire
-			// and forget, the admin's reply has already gone out and the
-			// schedule is eventually consistent via the hourly safety tick.
-			refreshSchedule(interaction.client, guildId).catch((err) =>
-				console.error(LOG_MESSAGES.schedule.refreshAfterConfigureFailed, err)
-			);
 		} catch (error) {
 			console.error(LOG_MESSAGES.guildEvent.configureKvkFailed, error);
 			await report({

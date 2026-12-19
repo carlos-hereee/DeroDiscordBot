@@ -12,7 +12,8 @@ import {
 import { GuildEventManager } from "@features/events/GuildEventManager.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
 import { kvkConfirmationEmbed } from "@utils/embedBuilder.js";
-import { addDays, parseEventDate, parseEventDateTime } from "@utils/dateParser.js";
+import { parseEventDate, parseEventDateTime } from "@utils/dateParser.js";
+import { kvkKauDates } from "@features/timelines/presets/kvkSeason.js";
 import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
 import type { CommandOptionReader } from "@handlers/commandOptions.js";
 import { answerInChannel, askInChannel } from "@utils/answerInChannel.js";
@@ -28,7 +29,7 @@ const { configureReminders } = rokCommanderCopy;
 //        from the slash command or the /events button on the admin guide. Admins
 //        only, through /events in BOT_CONSTANTS.ADMIN_COMMANDS. It reads the
 //        kingdom pack's copy directly and applies no pack check of its own.
-// Where: GuildEventManager creates the events; this module exports no `data` or
+// Where: GuildEventManager starts the guild's KvK timeline, which creates the events; this module exports no `data` or
 //        `execute`, so neither command loader registers it.
 // When:  its dates are read in UTC, the game's clock, whatever the server's timezone
 //        (2026-10 item 263 Phase 4c, owner decision 17): Rise of Kingdoms runs its
@@ -115,9 +116,9 @@ export async function runKvkSeason(interaction: RepliableInteraction, options: C
 	seasonEnd.setUTCDate(seasonEnd.getUTCDate() + daysRemaining);
 	seasonEnd.setUTCHours(0, 0, 0, 0);
 
-	const kauNormal = addDays(kauEasy!, 14);
-	const kauHard = addDays(kauNormal, 17);
-	const kauNightmare = addDays(kauHard, 6);
+	// Shown in the confirmation only; the events come from the guild's KvK timeline, whose
+	// Kau entries count from the Easy date (2026-12 item 497).
+	const { kauNormal, kauHard, kauNightmare } = kvkKauDates(kauEasy!);
 
 	// ── season range checks ───────────────────────────────────
 	const rangeErrors: string[] = [];
@@ -219,8 +220,8 @@ export async function runKvkSeason(interaction: RepliableInteraction, options: C
 			});
 
 			// ── ② resolve the admin's checklist choice ─────────
-			// Default to undefined (meaning "use per event type defaults
-			// from rok-events.json"). Only Customize with at least one
+			// Default to undefined (meaning "use each event's own prep
+			// steps from the guild's KvK timeline"). Only Customize with at least one
 			// non empty line flips this to a concrete array.
 			let customChecklist: readonly string[] | undefined;
 			let resolutionMessage: string = configureReminders.checklistResolvedAccept;
@@ -327,7 +328,7 @@ export async function runKvkSeason(interaction: RepliableInteraction, options: C
 				// Timeout on the checklist prompt OR on the modal submit.
 				// Either way we fall back to defaults so the admin's date
 				// work is never wasted, the season gets configured with
-				// per event type defaults from rok-events.json.
+				// each event's own prep steps from the guild's KvK timeline.
 				customChecklist = undefined;
 				resolutionMessage = configureReminders.checklistPromptTimedOut;
 				await prompt.edit({
@@ -347,9 +348,6 @@ export async function runKvkSeason(interaction: RepliableInteraction, options: C
 					ruinsFirst: ruinsFirst!,
 					altarFirst: altarFirst!,
 					kauEasy: kauEasy!,
-					kauNormal,
-					kauHard,
-					kauNightmare,
 					customChecklist,
 				},
 				prompt.edit

@@ -690,7 +690,8 @@ export async function announceSeasonEnd(client: Client, event: IGameEvent): Prom
 		});
 		if (alreadyAnnounced) return;
 
-		const embed = seasonEndEmbed();
+		// The guild's own pack speaks, so a general server's timeline end reads in its voice, not the kingdom's (2026-12 item 497).
+		const embed = seasonEndEmbed(config);
 
 		// ── crash-window trade-off ───────────────────────────────
 		// What:  channel.send fires BEFORE reminderStore.create. If

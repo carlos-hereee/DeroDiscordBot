@@ -239,8 +239,8 @@ export const rokCommanderCopy = {
 
 		// ── checklist prompt (Accept defaults / Customize) ─────────
 		// Shown as a second ephemeral step after the admin confirms the
-		// season dates. Accept keeps the per event type defaults from
-		// rok-events.json. Customize opens a modal where the admin types
+		// season dates. Accept keeps each event's own prep steps from the
+		// guild's KvK timeline. Customize opens a modal where the admin types
 		// a universal checklist applied to every event this call creates.
 		// Skip dismisses the prompt without changing prepSteps (same as
 		// Accept in effect; separate button so the intent is explicit and
