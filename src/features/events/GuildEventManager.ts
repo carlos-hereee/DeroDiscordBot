@@ -8,6 +8,7 @@ import { setupCopy } from "@features/setup/setupCopy.js";
 import { startTimeline } from "@features/timelines/timelineEngine.js";
 import { endOf } from "@features/timelines/timelineValidation.js";
 import { findOrCopyPreset } from "@features/timelines/presets/index.js";
+import { timelineStore } from "@db/stores/timelineStore.js";
 import { KVK_ANCHORS, KVK_EVENT_NAMES, KVK_SEASON_PRESET_KEY } from "@features/timelines/presets/kvkSeason.js";
 
 // ── GuildEventManager ──
@@ -35,6 +36,19 @@ interface IKvKSeasonInput {
 /** Where configureKvKSeason's one result line goes: the caller's prompt, or the interaction's own reply. */
 export type KvKSeasonReport = (answer: { content: string }) => Promise<unknown>;
 
+// ── persist the canonical KvK season end ──
+// GuildConfig.kvkSeasonEnd is what the dashboard reads when an admin opts a new event into
+// KvK mode, so every run of the command rolls it forward. Awaited, not fired and forgotten,
+// so the dashboard never reads the previous season moments after the reply. A guild with no
+// config row (setup never ran) still gets its events; the gap is logged.
+async function persistSeasonEnd(guildId: string, hasConfig: boolean, seasonEnd: Date): Promise<void> {
+	if (hasConfig) {
+		await guildConfigStore.update(guildId, { kvkSeasonEnd: seasonEnd });
+	} else {
+		console.warn(LOG_MESSAGES.guildEvent.configureKvkNoConfig(guildId));
+	}
+}
+
 export class GuildEventManager {
 	// `report` defaults to the interaction's own reply; /events kvk-season passes the edit of
 	// its prompt, which posts in 🛠️server-config (2026-10 item 257 Phase 5).
@@ -50,40 +64,33 @@ export class GuildEventManager {
 			const config = await guildConfigStore.findByGuildId(guildId);
 			const announcementsChannelId = config?.announcementsChannelId ?? "";
 
-			// ── persist the canonical KvK season end ──────────────────
-			// What:  write input.seasonEnd to GuildConfig.kvkSeasonEnd so the
-			//        dashboard can derive it when an admin opts new events into
-			//        KvK mode. Single source of truth per guild.
-			// Who:   read by the events route (POST /api/events) when
-			//        announcementType is "kvk", and by the health endpoint that
-			//        the EventCreatePage hits to enable / disable the KvK
-			//        toggle.
-			// When:  every /events kvk-season invocation overwrites this so
-			//        rerunning the slash command rolls the season forward in a
-			//        single transaction with the new event rows below.
-			// Where: GuildConfig is created during /setup (autoSetup), so the
-			//        update path here always finds an existing row. If config
-			//        is missing we still proceed with event creation, the
-			//        rest of the slash command was already tolerant of that
-			//        edge, but log it so the field gap is visible.
-			// How:   fire and forget at this point would race with the dashboard
-			//        reading the value moments later. Awaiting the update keeps
-			//        the slash command response and the cached value in lock
-			//        step.
-			if (config) {
-				await guildConfigStore.update(guildId, { kvkSeasonEnd: input.seasonEnd });
-			} else {
-				console.warn(LOG_MESSAGES.guildEvent.configureKvkNoConfig(guildId));
-			}
+			// ── the guild's KvK timeline ───────────────────────────
+			// The copy is made on first use and keeps the preset's four anchors (its anchor set
+			// is locked), so the command's four inputs always fit; an admin's edits to its
+			// entries are honored.
+			const timeline = await findOrCopyPreset(guildId, KVK_SEASON_PRESET_KEY);
+			const anchors = {
+				[KVK_ANCHORS.ruins]: input.ruinsFirst,
+				[KVK_ANCHORS.altar]: input.altarFirst,
+				[KVK_ANCHORS.kau]: input.kauEasy,
+				[KVK_ANCHORS.seasonEnd]: input.seasonEnd,
+			};
+			// The copy's own end decides when the events archive; the stored season end and the
+			// report follow it, so all three agree even when an admin moved the copy's end.
+			const seasonEnd = endOf(timeline, anchors) ?? input.seasonEnd;
+			await persistSeasonEnd(guildId, Boolean(config), seasonEnd);
 
 			// ── replace prior season events (A8) ───────────────────
 			// Servers mid season made their KvK events before any timeline run existed, so a
 			// run cannot name them. Soft delete every active event with a KvK name AND a season
-			// end (streamer events leave seasonEnd null, so they are never touched); the start
-			// below then retires whatever its own last run made. Failures are logged and skipped:
-			// a stale duplicate is less harmful than failing to configure the new season.
+			// end (streamer events leave seasonEnd null, so they are never touched), EXCEPT the
+			// events of the copy's running start: the engine retires those only once the new set
+			// exists, so a failed restart leaves the season running. Failures are logged and
+			// skipped: a stale duplicate is less harmful than failing to configure the new season.
+			const running = await timelineStore.findRunningRun(guildId, timeline.timelineId);
+			const keptByRun = new Set(running?.eventIds ?? []);
 			const existingForGuild = await eventStore.findByGuildId(guildId);
-			const priorKvkEvents = existingForGuild.filter((e) => KVK_EVENT_NAMES.has(e.name) && e.seasonEnd !== null);
+			const priorKvkEvents = existingForGuild.filter((e) => KVK_EVENT_NAMES.has(e.name) && e.seasonEnd !== null && !keptByRun.has(e.eventId));
 			for (const prior of priorKvkEvents) {
 				try {
 					await eventStore.deleteInGuild(prior.eventId, guildId);
@@ -92,22 +99,12 @@ export class GuildEventManager {
 				}
 			}
 
-			// ── start the guild's KvK timeline ─────────────────────
-			// The copy is made on first use and keeps the preset's four anchors (its anchor set
-			// is locked), so the command's four inputs always fit; an admin's edits to its
-			// entries are honored. The engine refreshes the schedule board after the start.
-			const timeline = await findOrCopyPreset(guildId, KVK_SEASON_PRESET_KEY);
-			const anchors = {
-				[KVK_ANCHORS.ruins]: input.ruinsFirst,
-				[KVK_ANCHORS.altar]: input.altarFirst,
-				[KVK_ANCHORS.kau]: input.kauEasy,
-				[KVK_ANCHORS.seasonEnd]: input.seasonEnd,
-			};
+			// The engine refreshes the schedule board after the start.
 			await startTimeline({ guildId, timeline, anchors, endsAt: endOf(timeline, anchors), prepStepsOverride: input.customChecklist, client: interaction.client });
 
 			await report({
 				content: rokCommanderCopy.responses.kvkConfigured(
-					Math.floor(input.seasonEnd.getTime() / 1000),
+					Math.floor(seasonEnd.getTime() / 1000),
 					announcementsChannelId
 				),
 			});

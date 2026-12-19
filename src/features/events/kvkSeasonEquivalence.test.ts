@@ -14,6 +14,7 @@ const m = vi.hoisted(() => ({
 	configUpdates: [] as Record<string, unknown>[],
 	timelines: [] as Record<string, unknown>[],
 	reports: [] as string[],
+	running: null as null | { runId: string; eventIds: string[] },
 }));
 
 vi.mock("@db/stores/eventStore.js", () => ({
@@ -45,7 +46,7 @@ vi.mock("@db/stores/timelineStore.js", () => ({
 			m.timelines.push(row);
 			return row;
 		},
-		findRunningRun: async () => null,
+		findRunningRun: async () => m.running,
 		insertRun: async (run: unknown) => run,
 		markRunStopped: async () => undefined,
 	},
@@ -98,6 +99,7 @@ beforeEach(() => {
 	m.configUpdates = [];
 	m.timelines = [];
 	m.reports = [];
+	m.running = null;
 });
 
 describe("/events kvk-season on the timeline engine", () => {
@@ -432,5 +434,16 @@ describe("/events kvk-season on the timeline engine", () => {
 		await GuildEventManager.configureKvKSeason(interaction, input, report);
 		expect(m.deleted).toEqual(["old-ruins"]);
 		expect(m.created).toHaveLength(6);
+	});
+
+	it("leaves the running KvK start's own events to the engine, so a failed restart keeps them", async () => {
+		m.running = { runId: "run-1", eventIds: ["run-ruins"] };
+		m.existing = [
+			{ eventId: "run-ruins", name: "Ancient Ruins", seasonEnd: new Date("2027-02-01T00:00:00.000Z") },
+			{ eventId: "legacy-altar", name: "Altar of Darkness", seasonEnd: new Date("2026-12-01T00:00:00.000Z") },
+		];
+		await GuildEventManager.configureKvKSeason(interaction, input, report);
+		// The sweep retires the legacy event; the engine retires the run's event once the new set exists.
+		expect(m.deleted).toEqual(["legacy-altar", "run-ruins"]);
 	});
 });

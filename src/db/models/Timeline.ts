@@ -69,5 +69,10 @@ const timelineSchema = new mongoose.Schema<ITimeline>(
 );
 
 timelineSchema.index({ guildId: 1, timelineId: 1 }, { unique: true });
+// ⚠️ REQUIRED: one copy of each built in preset per server, so two first runs of
+// /events kvk-season at once cannot store two KvK copies whose starts never replace each
+// other. Filtered on $type string, NOT $exists, because Mongo matches a stored null under
+// $exists true and every server's own timelines (presetKey null) would collide.
+timelineSchema.index({ guildId: 1, presetKey: 1 }, { unique: true, partialFilterExpression: { presetKey: { $type: "string" } } });
 
 export const Timeline = mongoose.model<ITimeline>("Timeline", timelineSchema);

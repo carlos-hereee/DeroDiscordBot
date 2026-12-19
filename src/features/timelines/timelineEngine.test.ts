@@ -189,6 +189,14 @@ describe("startTimeline", () => {
 		expect(m.insertedRuns.map((run) => run.status)).toEqual(["failed"]);
 	});
 
+	it("retires the previous start's events when it loses the race after stopping that start", async () => {
+		m.running = runningRun();
+		m.insertRunError = Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
+		await expect(startTimeline({ guildId: "g1", timeline: timeline(), anchors, endsAt: END })).rejects.toBeInstanceOf(TimelineRunningError);
+		expect(m.deleted).toEqual(["ev1", "ev2", "ev3", "old1", "old2"]);
+		expect(m.reopened).toEqual([]);
+	});
+
 	it("never starts a timeline read for another guild", async () => {
 		await expect(startTimeline({ guildId: "g2", timeline: timeline(), anchors, endsAt: END })).rejects.toThrow("does not belong");
 		expect(m.created).toHaveLength(0);

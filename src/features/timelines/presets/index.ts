@@ -1,5 +1,6 @@
 import { v4 } from "uuid";
 import { timelineStore } from "@db/stores/timelineStore.js";
+import { isDuplicateKeyError } from "@utils/mongoErrors.js";
 import type { ITimeline, TimelineDraft } from "../timeline.types.js";
 import { KVK_SEASON_PRESET_KEY, kvkSeasonDraft } from "./kvkSeason.js";
 
@@ -34,5 +35,15 @@ export async function copyPresetIntoGuild(guildId: string, presetKey: string): P
  * timelines had a limit.
  */
 export async function findOrCopyPreset(guildId: string, presetKey: string): Promise<ITimeline> {
-	return (await timelineStore.findByPreset(guildId, presetKey)) ?? copyPresetIntoGuild(guildId, presetKey);
+	const existing = await timelineStore.findByPreset(guildId, presetKey);
+	if (existing) return existing;
+	try {
+		return await copyPresetIntoGuild(guildId, presetKey);
+	} catch (error) {
+		// Another first use stored the copy between the read and the insert (the one copy per
+		// preset index refused this one), so that copy is the guild's.
+		const stored = isDuplicateKeyError(error) ? await timelineStore.findByPreset(guildId, presetKey) : null;
+		if (stored) return stored;
+		throw error;
+	}
 }

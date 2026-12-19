@@ -190,7 +190,7 @@ export async function runKvkSeason(interaction: RepliableInteraction, options: C
 			// When:  immediately after "Confirm dates are correct".
 			// Where: the resolved customChecklist (or undefined) is
 			//        passed to GuildEventManager.configureKvKSeason,
-			//        which forwards it to every eventStore.create call.
+			//        which hands it to the timeline engine as the list every event of this start carries.
 			// How:   we show three buttons, Accept defaults, Customize,
 			//        Skip. Customize opens a modal; the other two resolve
 			//        immediately. On modal submit the text is split on

@@ -4,6 +4,7 @@ import { eventStore } from "@db/stores/eventStore.js";
 import { timelineStore } from "@db/stores/timelineStore.js";
 import { refreshSchedule } from "@features/schedule/ScheduleBoard.js";
 import { WEEK_HOURS } from "@features/events/occurrenceCalculator.js";
+import { isDuplicateKeyError } from "@utils/mongoErrors.js";
 import type { ITimeline, ITimelineRun, TimelineRunState } from "./timeline.types.js";
 
 // ── timelineEngine ──
@@ -16,8 +17,6 @@ import type { ITimeline, ITimelineRun, TimelineRunState } from "./timeline.types
 //        write the admin log; callers do both.
 
 const MINUTE_MS = 60 * 1000;
-// Mongo's duplicate key error code: the partial unique index on a running run refused a second one.
-const DUPLICATE_KEY_CODE = 11000;
 
 /** A start that failed after its events were rolled back. The run is stored as failed. */
 export class TimelineStartFailedError extends Error {
@@ -128,9 +127,14 @@ export async function startTimeline(input: StartTimelineInput): Promise<ITimelin
 		stored = await timelineStore.insertRun(run);
 	} catch (error) {
 		await rollBack(run);
-		// A duplicate key means another start won the race; that start retires the previous run's
-		// events itself. Any other failure gives the previous run its slot back, best effort.
-		if (isDuplicateKeyError(error)) throw new TimelineRunningError(timeline.timelineId);
+		// A duplicate key means another start won the race. That start may have read no running
+		// run (this one had already marked the previous run stopped), so this start retires the
+		// previous run's events itself; nothing else ever would. Any other failure gives the
+		// previous run its slot back, best effort.
+		if (isDuplicateKeyError(error)) {
+			if (previous) await retireEvents(guildId, previous.eventIds);
+			throw new TimelineRunningError(timeline.timelineId);
+		}
 		if (previous) await timelineStore.reopenRun(guildId, previous.runId).catch((reopenError) => console.warn(`[timelines] could not reopen run ${previous.runId}`, reopenError));
 		throw new TimelineStartFailedError(timeline.timelineId, error);
 	}
@@ -182,10 +186,6 @@ async function rollBack(run: ITimelineRun): Promise<void> {
 	} catch (error) {
 		console.warn(`[timelines] could not store failed run ${run.runId} for timeline ${run.timelineId}`, error);
 	}
-}
-
-function isDuplicateKeyError(error: unknown): boolean {
-	return typeof error === "object" && error !== null && (error as { code?: unknown }).code === DUPLICATE_KEY_CODE;
 }
 
 // Fire and forget after the primary write (house rule 7): the board converges on the hourly tick anyway.
