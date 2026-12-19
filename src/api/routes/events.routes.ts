@@ -9,6 +9,7 @@ import { refreshSchedule } from "@features/schedule/ScheduleBoard.js";
 import { LOG_MESSAGES } from "@base/constants/log-messages.js";
 import { adminLog } from "@features/setup/adminLog.js";
 import { setupCopy } from "@features/setup/setupCopy.js";
+import { scheduleProblem } from "@features/events/eventSchedule.js";
 
 // fire and forget helper. the schedule board refresh is a Discord API call
 // that should never block the HTTP response. errors are logged; on the
@@ -60,28 +61,6 @@ function pickEventFields(body: Record<string, unknown>, fields: readonly string[
 		if (body[field] !== undefined) picked[field] = body[field];
 	}
 	return picked;
-}
-
-/**
- * Why a write's schedule cannot be stored, or null when it can. `stored` is the event as
- * it stands for a PATCH, so a body naming only `type` is checked against the stored
- * interval. The recurring floor is checked only when the write touches type or interval,
- * so pausing an older event never fails on a value it was created with.
- */
-function scheduleProblem(body: Record<string, unknown>, stored?: { type?: unknown; intervalHours?: unknown }): string | null {
-	if (body.intervalHours !== undefined && (typeof body.intervalHours !== "number" || !Number.isFinite(body.intervalHours) || body.intervalHours < 0)) {
-		return "intervalHours must be a finite number of hours, 0 or more";
-	}
-	if (body.firstOccurrence !== undefined && Number.isNaN(new Date(body.firstOccurrence as string | number | Date).getTime())) {
-		return "firstOccurrence is not a valid date";
-	}
-	if (body.type === undefined && body.intervalHours === undefined) return null;
-	const type = body.type ?? stored?.type;
-	const intervalHours = body.intervalHours ?? stored?.intervalHours;
-	if (type === "recurring" && !(typeof intervalHours === "number" && intervalHours >= BOT_CONSTANTS.MIN_RECURRING_INTERVAL_HOURS)) {
-		return `a recurring event repeats every ${BOT_CONSTANTS.MIN_RECURRING_INTERVAL_HOURS} hour or more`;
-	}
-	return null;
 }
 
 type EventsRequest = Request<

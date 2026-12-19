@@ -5,8 +5,9 @@ import { dateInTimezone, isValidTimezone, localTimeToUtc } from "@utils/tzParser
 // this makes it trivially easy to unit test
 
 const HOUR_MS = 60 * 60 * 1000;
-// A weekly event repeats every 168 hours: what /events stream weekly writes.
-const WEEK_HOURS = 168;
+// A weekly event repeats every 168 hours: what /events stream weekly writes. Exported for
+// the timeline engine, which writes a zone only on a weekly entry (2026-12 item 497).
+export const WEEK_HOURS = 168;
 const DAYS_PER_WEEK = 7;
 // The smallest step the forward walk can take. A step under one millisecond can round to
 // no change when added to an epoch time (about 1.7e12 ms, whose spacing is a fraction of

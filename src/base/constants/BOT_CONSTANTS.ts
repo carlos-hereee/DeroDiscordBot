@@ -1278,6 +1278,39 @@ export const BOT_CONSTANTS = {
 		MINE_LIST_MAX: 20,
 	},
 
+	// Timelines (2026-12 item 497): a server's list of events started together from a few
+	// named dates. These bound the dashboard list, the one create loop a start runs and every
+	// field a timeline stores, so no write can make a start that floods the guild with events.
+	TIMELINES: {
+		// The most timelines one server keeps, so the dashboard list stays one short page.
+		MAX_PER_GUILD: 20,
+		// The most entries one timeline holds: each start creates one event per entry, in one loop.
+		MAX_ENTRIES: 25,
+		// The most named start dates (anchors) one timeline has. The KvK season uses four.
+		MAX_ANCHORS: 4,
+		// The furthest an entry or the end may sit after its anchor: a year, in minutes.
+		MAX_OFFSET_MINUTES: 525_600,
+		// The longest repeat interval an entry may take: a year, in hours.
+		MAX_INTERVAL_HOURS: 8_760,
+		NAME_MAX: 80,
+		DESCRIPTION_MAX: 300,
+		ANCHOR_LABEL_MAX: 40,
+		// An anchor key is its stable id inside one timeline: a letter, then letters or digits.
+		ANCHOR_KEY_PATTERN: /^[A-Za-z][A-Za-z0-9]{0,31}$/,
+		ENTRY_NAME_MAX: 100,
+		ENTRY_DESCRIPTION_MAX: 1000,
+		// The most prep steps one entry carries, and the longest step, matching what one reminder embed lists well.
+		MAX_PREP_STEPS: 10,
+		PREP_STEP_LABEL_MAX: 100,
+		// The most reminder offsets one entry carries, and the furthest one may sit before a start (a week, in minutes).
+		MAX_REMINDER_OFFSETS: 5,
+		MAX_REMINDER_OFFSET_MINUTES: 10_080,
+		// An entry id the dashboard sent back is kept only when it is this short; anything else gets a fresh one.
+		ENTRY_ID_MAX: 64,
+		// How many recent runs one list read loads, enough to find each of MAX_PER_GUILD timelines' latest run.
+		RUNS_READ_MAX: 200,
+	},
+
 	// The dashboard's meetings and todos routes (2026-11 item 388 Phase 5a).
 	// Tournament Arc posts the platform asks Dero to make in a host's server (2026-12 item 493
 	// Phase 5, POST /api/platform/tournament-announce). The server writes every word; these only
