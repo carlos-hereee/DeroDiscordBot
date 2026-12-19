@@ -427,8 +427,20 @@ describe("RoomProvisioner.open, the private tier quota (②ᵇ)", () => {
 		const copy = describeRoomOpenFailure(result as never);
 		expect(copy).toContain("(10)");
 		expect(copy).toContain("Dero server plan");
+		// One plan size: a covered server is never told to upgrade (2026-12 item 483).
+		expect(copy).not.toContain("upgrade the plan");
 		// The count asked for exactly the private visibilities, never public.
 		expect(storeMock.countOpenInGuildByVisibility).toHaveBeenCalledWith("guild-1", ["invite", "solo"]);
+	});
+
+	it("tells only a server nothing covers to upgrade, with the plan line", async () => {
+		accessMock.mockResolvedValue({ allowed: true, privateQuota: 5, tierKey: "unsubscribed" });
+		storeMock.countOpenInGuildByVisibility.mockResolvedValue(5);
+		const result = await RoomProvisioner.open(makeInput({ visibility: "invite" }));
+		const copy = describeRoomOpenFailure(result as never);
+		expect(copy).toContain("(5)");
+		expect(copy).toContain("upgrade the plan");
+		expect(copy).toContain("Dero server plan");
 	});
 
 	it("counts solo rooms against the same ceiling", async () => {

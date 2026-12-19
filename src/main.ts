@@ -555,9 +555,10 @@ process.on("uncaughtException", (err) => {
 				}
 			}
 
-			// ── Studio early-access gate ("Dero's new powers first") ──
-			// A command listed in EARLY_ACCESS_FEATURES stays exclusive to Studio-owned guilds
-			// until its release date, then opens to all. Runs AFTER the admin guard so a
+			// ── Early access gate ──
+			// A command listed in EARLY_ACCESS_FEATURES stays closed until its release date, then
+			// opens to all. No companyuno plan opens it early (2026-12 item 483: the server answers
+			// early access false for every guild). Runs AFTER the admin guard so a
 			// permission failure takes precedence over the upsell. Skips DMs (no guildId), and
 			// for the un-listed common case returns instantly with no network call.
 			if (interaction.guildId) {

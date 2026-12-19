@@ -17,7 +17,7 @@ import { CONFIRMED_TTL_MS, ERROR_TTL_MS, UNCOVERED_TIER_KEY, UNCOVERED_TTL_MS } 
 //        on. With ENFORCE_GAME_ROOM_TIER unset (production today) this costs nothing at all.
 // Where: nexious-server is the tier authority. The bot's own DB never stores a guild's platform
 //        tier, an invariant earlyAccess.ts states explicitly, and this feature does not break it:
-//        founding-member grandfathering is recorded on the server, not here.
+//        the server decides each member's answer, and the bot only caches it.
 // How:   ① flag off, or missing context, allow with zero I/O. ② cached answer inside its TTL,
 //        return it. ③ otherwise resolve from the server over the signed serverApi and cache the
 //        result, for five minutes when nothing covers the guild and an hour otherwise.
@@ -51,9 +51,8 @@ interface EligibilityEntry {
 	expiresAt: number;
 }
 
-// Keyed on `${guildId}:${userId}`, NOT on guildId alone. earlyAccess keys on the slash command
-// name and the guild because a guild's plan grants a guild's access; here it is founding USERS
-// who are grandfathered, so two members of the same guild can legitimately resolve differently.
+// Keyed on `${guildId}:${userId}`, NOT on guildId alone. The server answers per member (the route
+// takes both ids), so two members of the same guild can legitimately resolve differently.
 const eligibilityCache = new Map<string, EligibilityEntry>();
 
 // Test seam: reset the cache between cases.
@@ -88,9 +87,6 @@ interface GameRoomAccessResponse {
 	guildId: string;
 	userId: string;
 	allowed?: boolean;
-	// A founding member keeps access permanently, whatever the tier answer says. Resolved on the
-	// server so the grandfather list has exactly one home.
-	founding?: boolean;
 	upgradeUrl?: string;
 	privateQuota?: number;
 	tierKey?: string;
@@ -131,9 +127,8 @@ export const checkGameRoomAccess = async (
 
 	try {
 		const res = await serverApi.get<GameRoomAccessResponse>("/api/plugin-access/game-rooms", { guildId, userId });
-		// A founding member is allowed even when the tier check says no. The server owns that list;
-		// the bot only honors the flag.
-		const value = res?.founding === true || res?.allowed === true;
+		// The server's answer alone. It no longer sends a founding field (2026-12 item 483).
+		const value = res?.allowed === true;
 		const privateQuota = typeof res?.privateQuota === "number" ? res.privateQuota : FAIL_OPEN_PRIVATE_QUOTA;
 		eligibilityCache.set(key, {
 			value,

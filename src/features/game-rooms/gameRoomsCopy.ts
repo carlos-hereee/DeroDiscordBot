@@ -530,12 +530,15 @@ export const gameRoomsCopy = {
 		// button being broken.
 		guildFull: (): string =>
 			`This server already has ${BOT_CONSTANTS.GAME_ROOM_MAX_PER_GUILD} rooms open. Wait for one to finish and try again.`,
-		// The tier-gated private ceiling. Names the number, the plan, and all three
-		// ways out, because "no" alone reads as the button being broken. A server
-		// nothing covers also gets the Dero server plan line and its link.
+		// The tier-gated private ceiling. Names the number, the plan and the ways out,
+		// because "no" alone reads as the button being broken. Only a server nothing
+		// covers is told to upgrade, with the Dero server plan line and its link: the
+		// plan has one size, so a covered or complimentary server has nothing to
+		// upgrade to (2026-12 item 483).
 		privateQuotaHit: (quota: number, tierKey: string): string => {
-			const limit = `This server has reached its private room limit (${quota}) for the ${asPlanName(tierNameOf(tierKey))}. Wait for one to finish, upgrade the plan, or start a public room.`;
-			return tierKey === UNCOVERED_TIER_KEY ? `${limit}\n${serverPlanLine()}` : limit;
+			const reached = `This server has reached its private room limit (${quota}) for the ${asPlanName(tierNameOf(tierKey))}.`;
+			if (tierKey !== UNCOVERED_TIER_KEY) return `${reached} Wait for one to finish or start a public room.`;
+			return `${reached} Wait for one to finish, upgrade the plan, or start a public room.\n${serverPlanLine()}`;
 		},
 		// 50013. Names the missing permission and where to grant it (2026-10 item 257,
 		// owner item 15), because the member who clicked cannot fix it and the admin who

@@ -79,12 +79,6 @@ describe("checkGameRoomAccess, enforcement on", () => {
 		expect(decision.upgradeUrl).toBe("https://www.companyuno.com/dero#server-plan");
 	});
 
-	it("allows a founding member even when the tier answer is no", async () => {
-		mockGet.mockResolvedValue({ guildId: GUILD, userId: USER, allowed: false, founding: true });
-		const decision = await checkGameRoomAccess(GUILD, USER, NOW);
-		expect(decision.allowed).toBe(true);
-	});
-
 	it("allows when either id is missing, without calling the server", async () => {
 		expect((await checkGameRoomAccess("", USER, NOW)).allowed).toBe(true);
 		expect((await checkGameRoomAccess(GUILD, "", NOW)).allowed).toBe(true);
@@ -112,9 +106,9 @@ describe("checkGameRoomAccess, enforcement on", () => {
 
 	it("keys the cache on guild AND user, so two members of one guild resolve independently", async () => {
 		mockGet
-			.mockResolvedValueOnce({ guildId: GUILD, userId: "founder", founding: true })
+			.mockResolvedValueOnce({ guildId: GUILD, userId: "member", allowed: true })
 			.mockResolvedValueOnce({ guildId: GUILD, userId: "newcomer", allowed: false });
-		expect((await checkGameRoomAccess(GUILD, "founder", NOW)).allowed).toBe(true);
+		expect((await checkGameRoomAccess(GUILD, "member", NOW)).allowed).toBe(true);
 		expect((await checkGameRoomAccess(GUILD, "newcomer", NOW)).allowed).toBe(false);
 		expect(mockGet).toHaveBeenCalledTimes(2);
 	});
