@@ -6,7 +6,8 @@ import { LOG_MESSAGES } from "@base/constants/log-messages.js";
 import { adminLog } from "@features/setup/adminLog.js";
 import { setupCopy } from "@features/setup/setupCopy.js";
 import { startTimeline } from "@features/timelines/timelineEngine.js";
-import { endOf } from "@features/timelines/timelineValidation.js";
+import { checkStartValues, endOf } from "@features/timelines/timelineValidation.js";
+import type { ITimeline } from "@features/timelines/timeline.types.js";
 import { findOrCopyPreset } from "@features/timelines/presets/index.js";
 import { timelineStore } from "@db/stores/timelineStore.js";
 import { KVK_ANCHORS, KVK_EVENT_NAMES, KVK_SEASON_PRESET_KEY } from "@features/timelines/presets/kvkSeason.js";
@@ -31,6 +32,39 @@ interface IKvKSeasonInput {
 	// their own copy, so a later change never alters a running season's reminders. The
 	// command has already trimmed the lines and dropped empty ones.
 	customChecklist?: readonly string[];
+}
+
+/** The command's four dates as the KvK timeline's anchors, keyed as the preset keys them. */
+export function kvkSeasonAnchors(input: Pick<IKvKSeasonInput, "seasonEnd" | "ruinsFirst" | "altarFirst" | "kauEasy">): Record<string, Date> {
+	return {
+		[KVK_ANCHORS.ruins]: input.ruinsFirst,
+		[KVK_ANCHORS.altar]: input.altarFirst,
+		[KVK_ANCHORS.kau]: input.kauEasy,
+		[KVK_ANCHORS.seasonEnd]: input.seasonEnd,
+	};
+}
+
+// Each start date the command types, with the line it shows when that date falls at or after the end.
+const KVK_RANGE_LINES: readonly [string, string][] = [
+	[KVK_ANCHORS.ruins, rokCommanderCopy.configureReminders.ruinsAfterSeason],
+	[KVK_ANCHORS.altar, rokCommanderCopy.configureReminders.altarAfterSeason],
+	[KVK_ANCHORS.kau, rokCommanderCopy.configureReminders.kauAfterSeason],
+];
+
+/**
+ * The date conflicts a KvK start with these dates meets on the guild's copy, as the admin
+ * reads them; empty when it may start. The range is checked against the COPY's own end
+ * (endOf), not the typed season end, and then the same checkStartValues the dashboard's start
+ * runs, so the command and the dashboard refuse the same starts (2026-12 item 497 review fix).
+ */
+export function kvkSeasonConflicts(timeline: Pick<ITimeline, "entries" | "end">, anchors: Record<string, Date>): string[] {
+	const endsAt = endOf(timeline, anchors);
+	const usedKeys = new Set(timeline.entries.map((entry) => entry.anchorKey));
+	const conflicts = endsAt ? KVK_RANGE_LINES.filter(([key]) => usedKeys.has(key) && anchors[key].getTime() >= endsAt.getTime()).map(([, line]) => line) : [];
+	if (conflicts.length > 0) return conflicts;
+	// Anything else the start check refuses (an edited entry the dates make unschedulable) has
+	// no line of its own, so it reads as the command's general failure.
+	return checkStartValues(timeline, anchors).ok ? [] : [rokCommanderCopy.responses.kvkConfigureFailed];
 }
 
 /** Where configureKvKSeason's one result line goes: the caller's prompt, or the interaction's own reply. */
@@ -69,15 +103,18 @@ export class GuildEventManager {
 			// is locked), so the command's four inputs always fit; an admin's edits to its
 			// entries are honored.
 			const timeline = await findOrCopyPreset(guildId, KVK_SEASON_PRESET_KEY);
-			const anchors = {
-				[KVK_ANCHORS.ruins]: input.ruinsFirst,
-				[KVK_ANCHORS.altar]: input.altarFirst,
-				[KVK_ANCHORS.kau]: input.kauEasy,
-				[KVK_ANCHORS.seasonEnd]: input.seasonEnd,
-			};
+			const anchors = kvkSeasonAnchors(input);
+			// The same start check the dashboard runs, before anything is written: the copy may
+			// have changed since the command checked its dates.
+			const conflicts = kvkSeasonConflicts(timeline, anchors);
+			if (conflicts.length > 0) {
+				await report({ content: `${rokCommanderCopy.configureReminders.dateConflictsHeader}\n${rokCommanderCopy.configureReminders.bulletList(conflicts)}` });
+				return;
+			}
 			// The copy's own end decides when the events archive; the stored season end and the
 			// report follow it, so all three agree even when an admin moved the copy's end.
-			const seasonEnd = endOf(timeline, anchors) ?? input.seasonEnd;
+			const endsAt = endOf(timeline, anchors);
+			const seasonEnd = endsAt ?? input.seasonEnd;
 			await persistSeasonEnd(guildId, Boolean(config), seasonEnd);
 
 			// ── replace prior season events (A8) ───────────────────
@@ -100,7 +137,7 @@ export class GuildEventManager {
 			}
 
 			// The engine refreshes the schedule board after the start.
-			await startTimeline({ guildId, timeline, anchors, endsAt: endOf(timeline, anchors), prepStepsOverride: input.customChecklist, client: interaction.client });
+			await startTimeline({ guildId, timeline, anchors, endsAt, prepStepsOverride: input.customChecklist, client: interaction.client });
 
 			await report({
 				content: rokCommanderCopy.responses.kvkConfigured(

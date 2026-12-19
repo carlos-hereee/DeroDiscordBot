@@ -54,16 +54,19 @@ function runSummary(run: ITimelineRun) {
 	};
 }
 
-// The newest run of each timeline, from one read of the guild's recent runs.
-function latestRunPerTimeline(runs: readonly ITimelineRun[]): ReturnType<typeof runSummary>[] {
-	const seen = new Set<string>();
-	const latest: ReturnType<typeof runSummary>[] = [];
-	for (const run of runs) {
-		if (seen.has(run.timelineId)) continue;
-		seen.add(run.timelineId);
-		latest.push(runSummary(run));
-	}
-	return latest;
+/**
+ * The run each timeline shows: its running run whenever one exists, else its newest. A failed
+ * or lost start is stored newer than the run it left running, and a list that showed it would
+ * offer Start failed with no Stop while Delete answers 409 (2026-12 item 497 review fix).
+ * Running runs come from their own read, so old runs filling the recent read never push a
+ * running run out of the answer.
+ */
+export function latestRunPerTimeline(running: readonly ITimelineRun[], recent: readonly ITimelineRun[]): ReturnType<typeof runSummary>[] {
+	const shown = new Map<string, ITimelineRun>();
+	for (const run of running) shown.set(run.timelineId, run);
+	// `recent` is newest first, so the first run seen for a timeline is its newest.
+	for (const run of recent) if (!shown.has(run.timelineId)) shown.set(run.timelineId, run);
+	return [...shown.values()].map(runSummary);
 }
 
 async function findOr404(res: Response, guildId: string, timelineId: string): Promise<ITimeline | null> {
@@ -87,8 +90,12 @@ export function createTimelinesRouter(client: Client): Router {
 	router.get("/", async (req: Request, res: Response) => {
 		const guildId = requireGuildId(req, res);
 		if (guildId === null) return;
-		const [timelines, runs] = await Promise.all([timelineStore.listForGuild(guildId), timelineStore.listRunsForGuild(guildId, BOT_CONSTANTS.TIMELINES.RUNS_READ_MAX)]);
-		res.json({ data: { timelines, presets: listPresets(), runs: latestRunPerTimeline(runs) } });
+		const [timelines, running, recent] = await Promise.all([
+			timelineStore.listForGuild(guildId),
+			timelineStore.listRunningRunsForGuild(guildId),
+			timelineStore.listRunsForGuild(guildId, BOT_CONSTANTS.TIMELINES.RUNS_READ_MAX),
+		]);
+		res.json({ data: { timelines, presets: listPresets(), runs: latestRunPerTimeline(running, recent) } });
 	});
 
 	// POST /api/timelines?guildId=..., a new timeline from a draft, or { presetKey } to copy a built in preset.

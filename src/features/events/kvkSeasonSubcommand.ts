@@ -9,11 +9,12 @@ import {
 	TextInputStyle,
 	EmbedBuilder,
 } from "discord.js";
-import { GuildEventManager } from "@features/events/GuildEventManager.js";
+import { GuildEventManager, kvkSeasonAnchors, kvkSeasonConflicts } from "@features/events/GuildEventManager.js";
+import { timelineStore } from "@db/stores/timelineStore.js";
 import { guildConfigStore } from "@db/stores/guildConfigStore.js";
 import { kvkConfirmationEmbed } from "@utils/embedBuilder.js";
 import { parseEventDate, parseEventDateTime } from "@utils/dateParser.js";
-import { kvkKauDates } from "@features/timelines/presets/kvkSeason.js";
+import { KVK_SEASON_PRESET_KEY, kvkKauDates, kvkSeasonDraft } from "@features/timelines/presets/kvkSeason.js";
 import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
 import type { CommandOptionReader } from "@handlers/commandOptions.js";
 import { answerInChannel, askInChannel } from "@utils/answerInChannel.js";
@@ -121,11 +122,11 @@ export async function runKvkSeason(interaction: RepliableInteraction, options: C
 	const { kauNormal, kauHard, kauNightmare } = kvkKauDates(kauEasy!);
 
 	// ── season range checks ───────────────────────────────────
-	const rangeErrors: string[] = [];
-
-	if (ruinsFirst! >= seasonEnd) rangeErrors.push(configureReminders.ruinsAfterSeason);
-	if (altarFirst! >= seasonEnd) rangeErrors.push(configureReminders.altarAfterSeason);
-	if (kauEasy! >= seasonEnd) rangeErrors.push(configureReminders.kauAfterSeason);
+	// Checked on the guild's KvK copy (or the built in preset before the first copy exists),
+	// against the copy's own end, with the same start check the dashboard runs, so a date the
+	// engine would refuse never reaches the confirmation (2026-12 item 497 review fix).
+	const kvkTimeline = (await timelineStore.findByPreset(interaction.guildId!, KVK_SEASON_PRESET_KEY)) ?? kvkSeasonDraft();
+	const rangeErrors = kvkSeasonConflicts(kvkTimeline, kvkSeasonAnchors({ seasonEnd, ruinsFirst: ruinsFirst!, altarFirst: altarFirst!, kauEasy: kauEasy! }));
 
 	if (rangeErrors.length > 0) {
 		await showNotice(interaction, { title: getPluginCopy(null).notice.kvkSeason, sections: [`${configureReminders.dateConflictsHeader}\n${configureReminders.bulletList(rangeErrors)}`] });

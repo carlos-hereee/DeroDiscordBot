@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { RepliableInteraction } from "discord.js";
+import { rokCommanderCopy } from "@base/copy/packs/rok-commander.pack.js";
 
 // ── /events kvk-season makes the same events on the timeline engine (2026-12 item 497) ──
 // The expected lists below were CAPTURED from configureKvKSeason before it moved onto the
@@ -54,7 +55,8 @@ vi.mock("@db/stores/timelineStore.js", () => ({
 vi.mock("@features/schedule/ScheduleBoard.js", () => ({ refreshSchedule: async () => undefined }));
 vi.mock("@features/setup/adminLog.js", () => ({ adminLog: { emitFor: () => undefined } }));
 
-const { GuildEventManager } = await import("./GuildEventManager.js");
+const { GuildEventManager, kvkSeasonAnchors, kvkSeasonConflicts } = await import("./GuildEventManager.js");
+const { kvkSeasonDraft, KVK_SEASON_PRESET_KEY } = await import("@features/timelines/presets/kvkSeason.js");
 
 const interaction = { guildId: "g1", client: {} } as unknown as RepliableInteraction;
 const report = async (answer: { content: string }) => {
@@ -445,5 +447,23 @@ describe("/events kvk-season on the timeline engine", () => {
 		await GuildEventManager.configureKvKSeason(interaction, input, report);
 		// The sweep retires the legacy event; the engine retires the run's event once the new set exists.
 		expect(m.deleted).toEqual(["legacy-altar", "run-ruins"]);
+	});
+
+	it("checks the dates against the copy's own end, not the typed season end", () => {
+		// An admin moved the copy's end 60 days before the season end, so ruins on 10 January
+		// falls after it although it is before the typed 1 March.
+		const copy = { ...kvkSeasonDraft(), end: { anchorKey: "seasonEnd", offsetMinutes: -60 * 24 * 60 } };
+		expect(kvkSeasonConflicts(copy, kvkSeasonAnchors(input))).toContain(rokCommanderCopy.configureReminders.ruinsAfterSeason);
+		expect(kvkSeasonConflicts(kvkSeasonDraft(), kvkSeasonAnchors(input))).toEqual([]);
+	});
+
+	it("refuses a start the copy's end rules out before writing anything", async () => {
+		m.timelines = [{ ...kvkSeasonDraft(), end: { anchorKey: "seasonEnd", offsetMinutes: -60 * 24 * 60 }, timelineId: "t-kvk", guildId: "g1", presetKey: KVK_SEASON_PRESET_KEY }];
+		m.existing = [{ eventId: "old-ruins", name: "Ancient Ruins", seasonEnd: new Date("2026-12-01T00:00:00.000Z") }];
+		await GuildEventManager.configureKvKSeason(interaction, input, report);
+		expect(m.created).toEqual([]);
+		expect(m.deleted).toEqual([]);
+		expect(m.configUpdates).toEqual([]);
+		expect(m.reports).toEqual([expect.stringContaining(rokCommanderCopy.configureReminders.ruinsAfterSeason)]);
 	});
 });

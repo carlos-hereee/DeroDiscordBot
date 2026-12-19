@@ -73,6 +73,11 @@ export const timelineStore = {
 		return TimelineRun.findOne({ guildId, timelineId, status: "running" }).select(LEAN_PROJECTION).lean<ITimelineRun>();
 	},
 
+	/** Every running run of a server. At most one per timeline (the partial unique index), so the read is bounded by the timeline limit. */
+	async listRunningRunsForGuild(guildId: string): Promise<ITimelineRun[]> {
+		return TimelineRun.find({ guildId, status: "running" }).select(LEAN_PROJECTION).lean<ITimelineRun[]>();
+	},
+
 	/** A server's runs, newest first, at most `limit`. */
 	async listRunsForGuild(guildId: string, limit: number): Promise<ITimelineRun[]> {
 		return TimelineRun.find({ guildId }).sort({ startedAt: -1 }).limit(limit).select(LEAN_PROJECTION).lean<ITimelineRun[]>();

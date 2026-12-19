@@ -3,6 +3,7 @@ import request from "supertest";
 import express from "express";
 import type { Client } from "discord.js";
 import type { ITimeline, ITimelineRun, TimelineDraft } from "@features/timelines/timeline.types.js";
+import { BOT_CONSTANTS } from "@base/constants/BOT_CONSTANTS.js";
 
 // /api/timelines (2026-12 item 497), through the real Express chain, the real validation and
 // the real timeline engine: every verb answers 400 without a guildId and 404 for another
@@ -60,7 +61,8 @@ vi.mock("@db/stores/timelineStore.js", () => {
 				return { ...run };
 			},
 			findRunningRun: async (guildId: string, timelineId: string) => m.runs.find((run) => run.guildId === guildId && run.timelineId === timelineId && run.status === "running") ?? null,
-			listRunsForGuild: async (guildId: string) => m.runs.filter((run) => run.guildId === guildId),
+			listRunningRunsForGuild: async (guildId: string) => m.runs.filter((run) => run.guildId === guildId && run.status === "running"),
+			listRunsForGuild: async (guildId: string, limit: number) => m.runs.filter((run) => run.guildId === guildId).slice(0, limit),
 			markRunStopped: async (_guildId: string, runId: string, stoppedAt: Date) => {
 				const run = m.runs.find((row) => row.runId === runId);
 				if (run) Object.assign(run, { status: "stopped", stoppedAt });
@@ -167,6 +169,28 @@ describe("GET /api/timelines", () => {
 		expect(res.body.data.timelines.map((row: ITimeline) => row.timelineId)).toEqual(["t1"]);
 		expect(res.body.data.presets.map((preset: { presetKey: string }) => preset.presetKey)).toEqual(["kvk-season"]);
 		expect(res.body.data.runs).toEqual([expect.objectContaining({ timelineId: "t1", state: "running", eventCount: 2 })]);
+	});
+
+	it("shows the running run, not a failed restart stored after it, so Stop stays offered", async () => {
+		seed("g1", "t1");
+		seedRun("g1", "t1", { eventIds: ["a", "b"] });
+		m.failCreateAt = 1;
+		const start = await app().post("/api/timelines/t1/start?guildId=g1").send({ anchors: { start: inADay() } });
+		expect(start.status).toBe(500);
+		expect(m.runs[0]).toEqual(expect.objectContaining({ status: "failed" }));
+		const res = await app().get("/api/timelines?guildId=g1");
+		expect(res.body.data.runs).toEqual([expect.objectContaining({ timelineId: "t1", state: "running", eventCount: 2 })]);
+	});
+
+	it("never drops a running run when other timelines' old runs fill the recent read", async () => {
+		seed("g1", "t1");
+		seed("g1", "t2");
+		seedRun("g1", "t1", { eventIds: ["a"] });
+		for (let index = 0; index < BOT_CONSTANTS.TIMELINES.RUNS_READ_MAX; index++) seedRun("g1", "t2", { status: "stopped", runId: `old-${index}` });
+		const res = await app().get("/api/timelines?guildId=g1");
+		const shown = new Map(res.body.data.runs.map((run: { timelineId: string; state: string }) => [run.timelineId, run.state]));
+		expect(shown.get("t1")).toBe("running");
+		expect(shown.get("t2")).toBe("stopped");
 	});
 });
 
